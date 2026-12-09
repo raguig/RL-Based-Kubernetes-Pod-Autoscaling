@@ -1,0 +1,138 @@
+\documentclass{RapportINPTCLOUD}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{setspace}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{titlesec}
+\usepackage{csquotes}
+\usepackage{etoolbox}
+\usepackage{pdflscape}
+\usepackage[style=numeric,sorting=none]{biblatex}
+\usepackage{appendix}
+\usepackage{hyperref}
+
+\addbibresource{bibtex.bib}
+
+\definecolor{sectionblue}{HTML}{1F4E79}
+\definecolor{codebg}{HTML}{F5F5F5}
+
+\captionsetup{font=small,labelfont=bf,labelsep=colon}
+\setlist[itemize]{leftmargin=*,itemsep=2pt,topsep=4pt}
+\setlist[enumerate]{leftmargin=*,itemsep=2pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\onehalfspacing
+\raggedbottom
+\sloppy
+
+% La classe rapportINPTCLOUD est basée sur article : les chapitres sont des \section
+\titleformat{\section}[block]
+  {\normalfont\huge\bfseries\color{sectionblue}}
+  {\thesection}
+  {0.6em}
+  {}[{\vspace{2pt}\titlerule[0.8pt]}]
+\titlespacing*{\section}{0pt}{0pt}{18pt}
+
+\titleformat{\subsection}
+  {\normalfont\Large\bfseries\color{sectionblue}}
+  {\thesubsection}
+  {0.8em}
+  {}
+\titlespacing*{\subsection}{0pt}{16pt}{8pt}
+
+\titleformat{\subsubsection}
+  {\normalfont\large\bfseries}
+  {\thesubsubsection}
+  {0.8em}
+  {}
+\titlespacing*{\subsubsection}{0pt}{12pt}{6pt}
+
+\lstset{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  frame=single,
+  framerule=0.3pt,
+  framesep=6pt,
+  showstringspaces=false,
+  columns=fullflexible
+}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  citecolor=sectionblue,
+  urlcolor=sectionblue
+}
+
+\addto\captionsfrench{%
+  \renewcommand{\listfigurename}{Liste des figures}%
+  \renewcommand{\listtablename}{Liste des tableaux}%
+  \renewcommand{\tablename}{Tableau}%
+  \renewcommand{\appendixname}{Annexe}%
+}
+
+\setcounter{tocdepth}{2}
+\setcounter{secnumdepth}{3}
+
+\title{Rapport de stage}
+
+\begin{document}
+
+%----------- Informations du rapport ---------
+
+\UE{Stage -- Été 2026} % affiché sur la page de garde et en bas à gauche
+\titre{Autoscaling des pods Kubernetes par apprentissage par renforcement}
+\sujet{Apprentissage par renforcement et Kubernetes}
+\Encadrants{M. Ahmed \textsc{Hadri}\\Pr. Driss \textsc{Allaki}}
+\eleves{Mohammed Amine \textsc{Raguig}}
+
+%----------- Initialisation -------------------
+
+\fairemarges
+% Même page de garde que la classe, avec des espaces plus petits : le titre tient sur
+% deux lignes et, sans ça, la date passe seule sur une deuxième page.
+\renewcommand{\fairepagedegarde}{
+\begin{titlepage}
+\ThisLRCornerWallPaper{2.2}{blue clouds.jpg}
+	\centering
+	\includegraphics[width=0.65\textwidth]{Logo_inpt.PNG}\par\vspace{1cm}
+	{\scshape\LARGE Institut National des Postes et Télécommunications \par}
+	\vspace{1.2cm}
+	{\scshape\Large \UE \\ \sujet \\ Rapport\par}
+	\vspace{1cm}
+	\rule{\linewidth}{0.2 mm} \\[0.4 cm]
+	{\huge\bfseries \titre \par}
+	\rule{\linewidth}{0.2 mm} \\[1.2 cm]
+	\begin{minipage}{0.5\textwidth}
+		\begin{flushleft} \large
+		\emph{\textbf{Réalisé par :}}\\
+		\eleves\\
+		\end{flushleft}
+	\end{minipage}
+	~
+	\begin{minipage}{0.4\textwidth}
+		\begin{flushright} \large
+		\emph{\textbf{Encadrants :}} \\
+		\Encadrants\\
+		\end{flushright}
+	\end{minipage}
+	\vfill
+\end{titlepage}
+}
+% titre court dans le pied de page (le titre complet ne tient pas sur une ligne)
+\cfoot{Rapport - \textbf{Autoscaling Kubernetes par RL}}
+\fairepagedegarde
+

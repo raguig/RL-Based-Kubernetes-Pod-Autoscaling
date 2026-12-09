@@ -20,3 +20,11 @@ logs/
 ~$*
 Thumbs.db
 .DS_Store
+
+# Local working folders (build pipelines, drafts, archives) - final outputs live in docs/
+/_local/
+/rapport/
+/rapport_latex/
+/presentation/
+/poster/
+*.zip

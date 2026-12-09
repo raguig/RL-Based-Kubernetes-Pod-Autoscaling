@@ -1,0 +1,280 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\hpat}{HPA-tuned}
+\newcommand{\dd}{$\Delta$}
+
+\begin{document}
+
+\title{Deep Reinforcement Learning for Kubernetes Pod Autoscaling:\\
+How Much of the Gain Survives a Tuned HPA?}
+
+\author{\IEEEauthorblockN{Mohammed Amine Raguig, Driss Allaki}
+\IEEEauthorblockA{STRS Laboratory, SEEDS Team\\
+Institut National des Postes et T\'el\'ecommunications (INPT), Rabat, Morocco\\
+Corresponding author: [email]}}
+
+\maketitle
+
+\begin{abstract}
+We compare deep reinforcement learning (DRL) agents with the Kubernetes Horizontal Pod Autoscaler (HPA) in a simulator driven by one synthetic and four production workload sources: Azure Functions, Alibaba machine and microservice traces, and GWA-T/Bitbrains VM traces. Seven agents built on DQN, DDPG, TD3, SAC and PPO are evaluated on held-out traces. Besides HPA with its usual 50\% CPU target, we report HPA with the target tuned on the training traces. Against the default HPA, the best agent improves the episode reward by 12--47\%. Against the tuned HPA the improvement falls to 2\% on the synthetic load and to 10--17\% on the production traces. Most of the reduction comes from the two machine-level sources, where a 50\% target is far from the best setting. On all four production sources the bounded-action actor-critic agents reach fewer SLA violations than any HPA threshold at the same cost. DDPG with an absolute replica action never autoscales: it holds 2 or 10 replicas, and its actor's output layer is saturated on every visited state. All results come from one training seed per agent, which we discuss as the main limitation.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Kubernetes, horizontal pod autoscaling, deep reinforcement learning, cloud workloads, baselines.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Kubernetes scales a stateless service horizontally through the Horizontal Pod Autoscaler (HPA). HPA compares an observed metric, usually CPU utilisation, with a target value and sets the replica count in proportion \cite{k8shpa}. The rule is simple and predictable, but it only reacts to load that has already arrived and it has no notion of latency, cost or scaling churn \cite{nguyen2020}. These limits are the usual motivation for learned autoscalers, and deep reinforcement learning (DRL) is the most common choice \cite{rossi2019,santos2023,gari2021,qiu2023}.
+
+HPA has one free parameter, the CPU target. A DRL agent trained on a reward that weighs latency against replica cost can outperform HPA at its default target only by running at a different point of that trade-off. An operator could obtain the same effect by changing the target. A comparison with HPA at its default setting therefore mixes two effects: a better policy, and a different operating point.
+
+This paper reports a simulation study that separates the two. Our contributions are:
+\begin{itemize}
+\item An evaluation of seven DRL agents (DQN, two DDPG variants, TD3, SAC and two PPO variants) on one synthetic and four production workload sources, on held-out traces, with the same reward and the same metrics for every policy.
+\item A tuned HPA baseline, whose CPU target is chosen on the training traces of each source, together with the full HPA cost--violation curve over targets from 10\% to 90\%.
+\item A measurement of the actor's output saturation in DDPG, which explains the constant replica count of the absolute-action variant.
+\end{itemize}
+
+Section~\ref{sec:related} reviews related work, Section~\ref{sec:model} defines the environment, Section~\ref{sec:setup} describes the workloads, agents and baselines, Section~\ref{sec:results} gives the results and Section~\ref{sec:discussion} discusses them.
+
+\section{Related Work}\label{sec:related}
+Surveys of cloud autoscaling group the methods into threshold rules, control theory, queueing models, time-series forecasting and learning \cite{lorido2014,qu2018}. HPA is a threshold rule, and Nguyen et al. measured its behaviour on Kubernetes clusters \cite{nguyen2020}. Rossi et al. applied model-free and model-based RL to horizontal and vertical scaling of containers \cite{rossi2019}. gym-hpa provides Gym environments for scaling Kubernetes microservices \cite{santos2023}, and AWARE runs RL autoscaling in production with meta-learning and safe bootstrapping \cite{qiu2023}. Gar\'i et al. survey RL-based autoscaling in the cloud \cite{gari2021}. Most of these studies compare against a threshold rule at a fixed setting. Henderson et al. showed that DRL results vary strongly with seeds and implementation details \cite{henderson2018}, which also applies to the single-seed results reported here.
+
+\section{Environment}\label{sec:model}
+We model autoscaling of a single stateless service as a Markov decision process with episodes of $T=200$ steps (Fig.~\ref{fig:loop}).
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\footnotesize, box/.style={draw, rounded corners=2pt, align=center, minimum height=8mm, inner sep=3pt}, >={Stealth[length=2mm]}]
+\node[box] (trace) {Workload trace\\ load $L_t$};
+\node[box, right=7mm of trace] (sim) {Simulator\\ capacity $150N_t$};
+\node[box, right=7mm of sim] (agent) {Agent\\ $\pi(a_t\mid s_t)$};
+\draw[->] (trace) -- (sim);
+\draw[->] (sim.north) to[bend left=25] node[above, font=\scriptsize] {$s_{t+1}$, $r_t$} (agent.north);
+\draw[->] (agent.south) to[bend left=25] node[below, font=\scriptsize] {$a_t \Rightarrow N_t$} (sim.south);
+\end{tikzpicture}
+\caption{Agent--environment loop. The replica count $N_t$ is fixed before the load $L_t$ is served.}
+\label{fig:loop}
+\end{figure}
+
+\textit{State.} The observation is
+\begin{equation}
+s_t = (L_{t-5},\dots,L_{t-1},\ \lambda_{t-1},\ C_{t-1},\ N_{t-1}),
+\end{equation}
+the last five loads, the last latency and CPU utilisation, and the current replica count $N\in[2,10]$. The agent sets $N_t$, which then serves the unseen load $L_t$.
+
+\textit{Actions.} Three parameterisations are used, each clipped to $[2,10]$: a discrete change $a_t\in\{-2,\dots,2\}$ with $N_t=N_{t-1}+a_t$; a continuous absolute target $a_t\in[2,10]$ with $N_t=\mathrm{round}(a_t)$; and a continuous change $a_t\in[-2,2]$ with $N_t=N_{t-1}+\mathrm{round}(a_t)$.
+
+\textit{Transition.} Each pod serves 150 load units per step:
+\begin{gather}
+u_t=\frac{L_t}{150N_t},\qquad C_t=\min(100,\,100u_t),\\
+\lambda_t=\min\!\left(1000,\ \frac{50}{\max(0.01,\,1-\min(u_t,0.99))}\right)\ \text{ms}.
+\end{gather}
+Latency stays below the 200\,ms target while $u_t\le 0.75$.
+
+\textit{Reward.}
+\begin{equation}
+r_t=\mathrm{clip}\!\left(-\alpha[\lambda_t-200]_+ - \beta N_t - \gamma_s|N_t-N_{t-1}|,\ -50,\ 50\right)
+\end{equation}
+with $\alpha=1$, $\beta=0.5$ and $\gamma_s=0.1$. Because of the clip, any step whose latency is more than about 45\,ms above the target costs close to $-50$, the price of 100 replica-steps. We therefore report the number of SLA-violating steps ($\lambda_t>200$\,ms) as the violation metric. Episodes start from $N_0=2$, and all agents use the discount factor 0.99.
+
+\section{Experimental Setup}\label{sec:setup}
+
+\subsection{Workloads}
+Table~\ref{tab:sources} lists the five sources. The synthetic load is $L_t=500+400\sin(2\pi t/200)+\varepsilon_t$ with $\varepsilon_t\sim\mathcal N(0,20^2)$. For Azure Functions 2019 \cite{shahrad2020} the invocation counts of all functions are summed per minute; the first 1400 minutes of each day are averaged into 200 bins of 7 minutes. For the Alibaba cluster trace v2018 \cite{guo2019} the load of a machine is the resource pressure $0.65C+0.20M+0.10\max(\mathit{net}_{in},\mathit{net}_{out})+0.05D$ over CPU, memory, network and disk. For the Alibaba microservice trace v2021 \cite{luo2021} the load of a service is its call rate, scaled up by up to 20\% each by response time and by instance CPU and memory pressure. For GWA-T-12 Bitbrains \cite{shen2015} the load of a VM is $0.60C+0.25M+0.10\,\mathit{net}+0.05\,\mathit{disk}$. Each series is resampled to 200 steps and rescaled to $[100,900]$ so that all sources share the capacity model: Azure with min--max scaling, the other sources after clipping to their 5th and 95th percentiles. Azure is split by day. The Alibaba and GWA-T traces are split 70/30 by a seeded random permutation of the machine, service or VM identifiers.
+
+\begin{table}[t]
+\centering
+\caption{Workload sources and splits (number of 200-step traces).}
+\label{tab:sources}
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Source & Split unit & Train & Test\\
+\midrule
+Synthetic & generated per episode & -- & --\\
+Azure Functions 2019 & day (1--10 / 11--14) & 10 & 4\\
+Alibaba machine 2018 & machine & 179 & 77\\
+Alibaba microservice 2021 & service & 179 & 77\\
+GWA-T-12 Bitbrains & VM & 358 & 154\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{HPA baselines}
+HPA applies the Kubernetes rule $N^*=\lceil N_{t-1}C_{t-1}/\tau\rceil$ \cite{k8shpa}, clipped to $[2,10]$ and limited to $\pm2$ replicas per step like the discrete agents. HPA-50 uses the common target $\tau=50\%$. \hpat{} uses the $\tau\in\{10,15,\dots,90\}\%$ that maximises the mean reward over 20 episodes on the training traces of each source. The selected targets are 65\% (synthetic), 40\% (Azure), 25\% (Alibaba machine), 50\% (Alibaba microservice) and 10\% (GWA-T). A random policy is used as a sanity check.
+
+\subsection{Agents}
+All agents use Stable-Baselines3 \cite{raffin2021}; their settings are in Table~\ref{tab:agents}. DQN \cite{mnih2015} and PPO-D \cite{schulman2017} use the discrete action. DDPG-Abs \cite{lillicrap2016} uses the absolute action with Gaussian noise $\sigma=1.0$ and no normalisation. DDPG-\dd, TD3 \cite{fujimoto2018}, SAC \cite{haarnoja2018} and PPO-\dd{} use the bounded continuous change, and normalise observations and rewards with a running mean and variance (VecNormalize). On Azure, DQN was trained with $\gamma_s=0.3$ and DQN-LS with $\gamma_s=0.1$; both are evaluated with $\gamma_s=0.1$. Agents train for $10^5$ steps on the synthetic load and $1.5\cdot10^5$ steps on the production sources, with seed 42. For the synthetic load only DQN and the two DDPG variants were trained.
+
+\begin{table}[t]
+\centering
+\caption{Agents and main settings (Stable-Baselines3 defaults otherwise).}
+\label{tab:agents}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Agent & Action & Settings\\
+\midrule
+DQN, DQN-LS & disc.\ \dd & lr $10^{-3}$, buffer $5\cdot10^4$, $\epsilon$ decay over 30\%\\
+DDPG-Abs & cont.\ abs. & lr $10^{-3}$, buffer $5\cdot10^4$, $\sigma=1.0$, no norm.\\
+DDPG-\dd & cont.\ \dd & lr $3\cdot10^{-4}$, buffer $10^5$, batch 128,\\
+TD3 & cont.\ \dd & \quad start 5000, net [128,128], norm.;\\
+SAC & cont.\ \dd & \quad $\sigma=0.35$ (DDPG, TD3), auto entropy (SAC)\\
+PPO-D & disc.\ \dd & lr $3\cdot10^{-4}$, 1024 steps, batch 128, clip 0.2,\\
+PPO-\dd & cont.\ \dd & \quad GAE $\lambda=0.95$, net [128,128], norm.\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Evaluation}
+Each policy is run deterministically for 20 episodes on the held-out traces. Episode $i$ uses seed $1000+i$, which fixes the trace and the noise, so every policy sees the same 20 episodes. We report the mean episode reward, SLA-violating steps, cost (replica-steps) and churn (total replica changes). Differences against \hpat{} are paired by episode, with 95\% bootstrap intervals over the 20 episodes (4000 resamples) \cite{efron1993}. These intervals cover evaluation noise only, not the variation between training seeds.
+
+\section{Results}\label{sec:results}
+
+\begin{table*}[t]
+\centering
+\caption{Mean episode reward on held-out traces (higher is better; 20 episodes, one training seed). Bold: best policy per source.}
+\label{tab:reward}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Policy & Synthetic & Azure & Ali.\ machine & Ali.\ micro & GWA-T\\
+\midrule
+Random & $-3843$ & $-3549$ & $-3414$ & $-3491$ & $-3362$\\
+HPA-50 & $-718$ & $-840$ & $-1330$ & $-747$ & $-1675$\\
+\hpat{} ($\tau$) & $-642$ (65) & $-837$ (40) & $-909$ (25) & $-747$ (50) & $-989$ (10)\\
+\midrule
+DQN & $-745$ & $-1407$ & $-1297$ & $-696$ & $-1682$\\
+DQN-LS & -- & $-933$ & -- & -- & --\\
+DDPG-Abs & $-7369$ & $-1001$ & $-7853$ & $-1001$ & $-6769$\\
+DDPG-\dd & $\mathbf{-629}$ & $-745$ & $-779$ & $-650$ & $-907$\\
+TD3 & -- & $-733$ & $-774$ & $-652$ & $-897$\\
+SAC & -- & $\mathbf{-703}$ & $\mathbf{-771}$ & $\mathbf{-622}$ & $\mathbf{-894}$\\
+PPO-D & -- & $-740$ & $-812$ & $-663$ & $-937$\\
+PPO-\dd & -- & $-740$ & $-812$ & $-795$ & $-937$\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Reward difference to \hpat{}, paired by episode: mean [95\% bootstrap interval] and, in parentheses, the number of the 20 episodes in which the agent does better.}
+\label{tab:diff}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Agent & Synthetic & Azure & Ali.\ machine & Ali.\ micro & GWA-T\\
+\midrule
+DQN & $-102$ [$-118$, $-87$] (0) & $-570$ [$-642$, $-497$] (0) & $-389$ [$-480$, $-294$] (2) & $+51$ [32, 72] (19) & $-692$ [$-953$, $-438$] (2)\\
+DDPG-\dd & $+14$ [6, 22] (16) & $+92$ [67, 118] (19) & $+129$ [103, 151] (19) & $+97$ [70, 125] (20) & $+82$ [54, 107] (18)\\
+TD3 & -- & $+104$ [88, 121] (20) & $+134$ [112, 158] (20) & $+96$ [67, 126] (19) & $+92$ [66, 118] (18)\\
+SAC & -- & $+134$ [115, 154] (20) & $+138$ [119, 159] (20) & $+125$ [97, 154] (19) & $+96$ [54, 137] (17)\\
+PPO-D & -- & $+97$ [81, 113] (20) & $+96$ [73, 122] (19) & $+84$ [61, 111] (19) & $+52$ [29, 75] (17)\\
+PPO-\dd & -- & $+97$ [88, 106] (20) & $+96$ [78, 118] (20) & $-48$ [$-69$, $-25$] (2) & $+52$ [23, 85] (17)\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Tuning HPA removes most of the measured gain}
+Table~\ref{tab:reward} gives the reward of every policy. Measured against HPA-50, the best agent improves the reward by 12\% on the synthetic load, 16\% on Azure, 42\% on Alibaba machines, 17\% on Alibaba microservices and 47\% on GWA-T. Against \hpat{} these figures become 2\%, 16\%, 15\%, 17\% and 10\%. Summed over the five sources, the absolute gain of the best agent shrinks from 1691 to 506 reward units, so about 70\% of the advantage over HPA-50 is explained by the choice of target.
+
+The effect is concentrated on the machine-level traces. On Alibaba machines and GWA-T, a 50\% target leaves 16 and 24 violating steps per episode; the tuned targets (25\% and 10\%) bring these to 1.2 and 0.9 at a higher cost, and the reward of HPA rises by 421 and 685 units. On Azure the tuned target (40\%) improves HPA by only 3 units, and on Alibaba microservices the default target is already the best. Tuning does not reverse the ranking on any source: the best agent still beats \hpat{} on all five, by 14 to 138 reward units (Table~\ref{tab:diff}). The gain is small on the synthetic load (+14, better in 16 of 20 episodes) and between 96 and 138 on the production sources, where the best agent does better in 17 to 20 episodes.
+
+The training traces select a target that is not always the best on the test traces: on Azure, $\tau=45\%$ would reach $-816$ on the test days instead of $-837$. Even the best threshold chosen on the test traces stays below the best agent on every source.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_frontier.pdf}
+\caption{Cost and SLA-violating steps per episode on held-out traces. Grey curve: HPA with target $\tau$ from 10\% to 90\% (labels in \%). A policy below the curve violates the SLA less often than HPA at the same cost; a policy on the curve only selects another threshold. The y-axis is cut at 30 steps.}
+\label{fig:frontier}
+\end{figure*}
+
+\subsection{Where the agents improve on HPA}
+Fig.~\ref{fig:frontier} places each policy in the cost--violation plane together with the HPA curve. On the synthetic sinusoid, DDPG-\dd{} sits close to the curve: 1.9 violating steps at a cost where HPA reaches 2.6. Its advantage over \hpat{} is mostly a slightly lower cost at the same violation count.
+
+On the four production sources the actor-critic agents lie clearly below the curve. At the cost SAC runs, the HPA curve gives 6.7 violating steps on Azure, 6.5 on Alibaba machines, 5.2 on microservices and 7.7 on GWA-T; SAC has 2.4, 1.1, 1.1 and 4.8. These loads change quickly between steps, and the last CPU sample is a weak predictor of the next one. The agents see five past loads and keep a margin that follows their recent level.
+
+Fig.~\ref{fig:trace} shows one Azure test episode. HPA-50 follows the load closely and is late on six rising steps. \hpat{} removes five of these violations by adding 213 replica-steps. SAC also has a single violation, at a cost slightly below HPA-50: it changes the replica count less often and keeps one or two pods above the minimum required.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_trace.pdf}
+\caption{One Azure test episode (seed 1000): load (top) and replicas chosen by three policies. Dotted: minimum replica count that keeps latency below 200\,ms; red bands: SLA-violating steps.}
+\label{fig:trace}
+\end{figure}
+
+\subsection{Agent ranking}
+SAC has the best reward on all four production sources, but its margin over TD3 and DDPG-\dd{} is small. On Alibaba machines the three agents are within 9 reward units, much less than their episode-to-episode spread (standard deviation 43--70). The PPO agents are usually 30--50 units behind, and PPO-\dd{} falls below HPA on the microservice traces. DQN is worse than \hpat{} on four sources out of five; it only does better on microservices. On Azure the stability weight used during training matters more than the algorithm: DQN trained with $\gamma_s=0.3$ scales too rarely and has 22.8 violating steps per episode ($-1407$), while DQN-LS ($\gamma_s=0.1$) has 6.2 ($-933$). With one training seed per agent we do not claim an order among SAC, TD3 and DDPG-\dd.
+
+\subsection{Why DDPG with absolute actions does not scale}
+DDPG-Abs outputs a constant replica count on every source: 2 replicas on the synthetic, Alibaba machine and GWA-T loads, and 10 on Azure and the microservice traces. With 2 replicas it violates the SLA on 135--159 of the 200 steps; with 10 it never violates but pays the maximum cost. This is why its reward is far below that of a random policy on three sources.
+
+\begin{table}[t]
+\centering
+\caption{Actor output saturation on states of five held-out episodes: median $|z|$ of the pre-activation of the output $\tanh$, and share of states with $|z|>3$.}
+\label{tab:sat}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{DDPG-Abs} & \multicolumn{2}{c}{DDPG-\dd}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Source & median $|z|$ & $|z|>3$ & median $|z|$ & $|z|>3$\\
+\midrule
+Synthetic & 401 & 100\% & 2.9 & 50\%\\
+Ali.\ machine & 1019 & 100\% & 1.3 & 36\%\\
+Ali.\ micro & 785 & 100\% & 1.9 & 46\%\\
+GWA-T & 902 & 100\% & 1.1 & 27\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:sat} looks inside the actor. Without normalisation the observation contains values up to 1000 (load and latency), and the input to the actor's final $\tanh$ has a median magnitude between 401 and 1019. On every visited state $|z|>3$, where $\tanh'(z)<0.01$. The deterministic policy gradient passes through this derivative, so the actor receives almost no gradient and stays at the bound it reached early in training. DDPG-\dd{} sees normalised observations; its median $|z|$ is between 1.1 and 2.9. Its saturated states are expected, since a bounded change of $\pm2$ replicas is a sensible action when the load moves quickly.
+
+DDPG-Abs and DDPG-\dd{} differ in more than the action: they also differ in normalisation, exploration noise, learning rate, buffer, batch size and network size. The saturation measurement points to the unnormalised input as a likely cause, but this study cannot isolate it. A controlled ablation that changes one factor at a time is needed before attributing the failure to the absolute action itself.
+
+\section{Discussion}\label{sec:discussion}
+\textit{Tune the baseline before comparing.} Most of the advantage over HPA-50 disappears once its single parameter is tuned on the training data, and on the machine-level traces almost all of it does. A fair comparison needs at least a tuned threshold, and the cost--violation curve of Fig.~\ref{fig:frontier} shows more than a single reward: it tells whether an agent found a better policy or only a different operating point.
+
+\textit{Where DRL helps.} After tuning, the remaining gain is about 2\% on a smooth sinusoid and 10--17\% on production traces. On those traces the agents reach fewer violations than every HPA threshold at the same cost, because a short load history predicts the next step better than the last CPU sample. For smooth and CPU-proportional load, a tuned threshold is close to the best we observed and is much simpler to operate.
+
+\textit{Limitations.} Each agent was trained once, with seed 42. The intervals in Table~\ref{tab:diff} cover evaluation episodes, not training runs, so the ranking among close agents is not reliable. On the synthetic load only DQN and DDPG were trained. The simulator has an instantaneous capacity model, no request queue and no pod start-up delay, and one step is about 7 minutes of trace, much coarser than the 15\,s HPA control period. Traces are rescaled per trace, which removes their absolute scale. Agent hyperparameters were not tuned per algorithm; the continuous-action agents share the settings found for DDPG-\dd. \hpat{} is tuned with the same reward as the agents, which favours neither side, but its grid has a 5\% step.
+
+\section{Conclusion}
+We compared seven DRL agents with HPA on one synthetic and four production workload sources. Tuning HPA's CPU target on the training traces removes about 70\% of the improvement that the agents show over the default target. The remaining gain is small on smooth load and 10--17\% on bursty production traces, where SAC, TD3 and DDPG-\dd{} reach fewer SLA violations than any HPA threshold at equal cost. DDPG with an absolute action and raw observations never autoscales, and its actor is saturated on every visited state. Next steps are repeated training seeds, a one-factor ablation of the DDPG configuration, pod start-up delay and queueing in the simulator, and a test of a bounded RL recommender against HPA on a real cluster.
+
+\section*{Code Availability}
+Code, preprocessed trace caches and trained models: \url{https://github.com/raguig/RL-Based-Kubernetes-Pod-Autoscaling}.
+
+\begin{thebibliography}{99}
+\bibitem{k8shpa} Kubernetes Documentation, ``Horizontal Pod Autoscaling,'' \url{https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/}.
+\bibitem{nguyen2020} T.-T. Nguyen, Y.-J. Yeom, T. Kim, D.-H. Park, and S. Kim, ``Horizontal pod autoscaling in Kubernetes for elastic container orchestration,'' \textit{Sensors}, vol.~20, no.~16, p.~4621, 2020.
+\bibitem{rossi2019} F. Rossi, M. Nardelli, and V. Cardellini, ``Horizontal and vertical scaling of container-based applications using reinforcement learning,'' in \textit{Proc. IEEE CLOUD}, 2019, pp.~329--338.
+\bibitem{santos2023} J. Santos, T. Wauters, B. Volckaert, and F. De Turck, ``gym-hpa: Efficient auto-scaling via reinforcement learning for complex microservice-based applications in Kubernetes,'' in \textit{Proc. IEEE/IFIP NOMS}, 2023.
+\bibitem{gari2021} Y. Gar\'i, D. A. Monge, E. Pacini, C. Mateos, and C. Garc\'ia Garino, ``Reinforcement learning-based application autoscaling in the cloud: A survey,'' \textit{Eng. Appl. Artif. Intell.}, vol.~102, p.~104288, 2021.
+\bibitem{qiu2023} H. Qiu \textit{et al.}, ``AWARE: Automate workload autoscaling with reinforcement learning in production cloud systems,'' in \textit{Proc. USENIX ATC}, 2023.
+\bibitem{lorido2014} T. Lorido-Botran, J. Miguel-Alonso, and J. A. Lozano, ``A review of auto-scaling techniques for elastic applications in cloud environments,'' \textit{J. Grid Comput.}, vol.~12, no.~4, pp.~559--592, 2014.
+\bibitem{qu2018} C. Qu, R. N. Calheiros, and R. Buyya, ``Auto-scaling web applications in clouds: A taxonomy and survey,'' \textit{ACM Comput. Surv.}, vol.~51, no.~4, pp.~73:1--73:33, 2018.
+\bibitem{henderson2018} P. Henderson, R. Islam, P. Bachman, J. Pineau, D. Precup, and D. Meger, ``Deep reinforcement learning that matters,'' in \textit{Proc. AAAI}, 2018, pp.~3207--3214.
+\bibitem{shahrad2020} M. Shahrad \textit{et al.}, ``Serverless in the wild: Characterizing and optimizing the serverless workload at a large cloud provider,'' in \textit{Proc. USENIX ATC}, 2020, pp.~205--218.
+\bibitem{guo2019} J. Guo \textit{et al.}, ``Who limits the resource efficiency of my datacenter: An analysis of Alibaba datacenter traces,'' in \textit{Proc. IEEE/ACM IWQoS}, 2019.
+\bibitem{luo2021} S. Luo \textit{et al.}, ``Characterizing microservice dependency and performance: Alibaba trace analysis,'' in \textit{Proc. ACM SoCC}, 2021, pp.~412--426.
+\bibitem{shen2015} S. Shen, V. van Beek, and A. Iosup, ``Statistical characterization of business-critical workloads hosted in cloud datacenters,'' in \textit{Proc. IEEE/ACM CCGrid}, 2015, pp.~465--474.
+\bibitem{raffin2021} A. Raffin, A. Hill, A. Gleave, A. Kanervisto, M. Ernestus, and N. Dormann, ``Stable-Baselines3: Reliable reinforcement learning implementations,'' \textit{J. Mach. Learn. Res.}, vol.~22, no.~268, pp.~1--8, 2021.
+\bibitem{mnih2015} V. Mnih \textit{et al.}, ``Human-level control through deep reinforcement learning,'' \textit{Nature}, vol.~518, pp.~529--533, 2015.
+\bibitem{lillicrap2016} T. P. Lillicrap \textit{et al.}, ``Continuous control with deep reinforcement learning,'' in \textit{Proc. ICLR}, 2016.
+\bibitem{fujimoto2018} S. Fujimoto, H. van Hoof, and D. Meger, ``Addressing function approximation error in actor-critic methods,'' in \textit{Proc. ICML}, 2018, pp.~1587--1596.
+\bibitem{haarnoja2018} T. Haarnoja, A. Zhou, P. Abbeel, and S. Levine, ``Soft actor-critic: Off-policy maximum entropy deep reinforcement learning with a stochastic actor,'' in \textit{Proc. ICML}, 2018, pp.~1861--1870.
+\bibitem{schulman2017} J. Schulman, F. Wolski, P. Dhariwal, A. Radford, and O. Klimov, ``Proximal policy optimization algorithms,'' arXiv:1707.06347, 2017.
+\bibitem{efron1993} B. Efron and R. J. Tibshirani, \textit{An Introduction to the Bootstrap}. Chapman \& Hall, 1993.
+\end{thebibliography}
+
+\end{document}

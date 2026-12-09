@@ -1,0 +1,1484 @@
+\documentclass{RapportINPTCLOUD}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{setspace}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{titlesec}
+\usepackage{csquotes}
+\usepackage{etoolbox}
+\usepackage{pdflscape}
+\usepackage[style=numeric,sorting=none]{biblatex}
+\usepackage{appendix}
+\usepackage{hyperref}
+
+\addbibresource{bibtex.bib}
+
+\definecolor{sectionblue}{HTML}{1F4E79}
+\definecolor{codebg}{HTML}{F5F5F5}
+
+\captionsetup{font=small,labelfont=bf,labelsep=colon}
+\setlist[itemize]{leftmargin=*,itemsep=2pt,topsep=4pt}
+\setlist[enumerate]{leftmargin=*,itemsep=2pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\onehalfspacing
+\raggedbottom
+\sloppy
+
+% La classe rapportINPTCLOUD est basée sur article : les chapitres sont des \section
+\titleformat{\section}[block]
+  {\normalfont\huge\bfseries\color{sectionblue}}
+  {\thesection}
+  {0.6em}
+  {}[{\vspace{2pt}\titlerule[0.8pt]}]
+\titlespacing*{\section}{0pt}{0pt}{18pt}
+
+\titleformat{\subsection}
+  {\normalfont\Large\bfseries\color{sectionblue}}
+  {\thesubsection}
+  {0.8em}
+  {}
+\titlespacing*{\subsection}{0pt}{16pt}{8pt}
+
+\titleformat{\subsubsection}
+  {\normalfont\large\bfseries}
+  {\thesubsubsection}
+  {0.8em}
+  {}
+\titlespacing*{\subsubsection}{0pt}{12pt}{6pt}
+
+\lstset{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  frame=single,
+  framerule=0.3pt,
+  framesep=6pt,
+  showstringspaces=false,
+  columns=fullflexible
+}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  citecolor=sectionblue,
+  urlcolor=sectionblue
+}
+
+\addto\captionsfrench{%
+  \renewcommand{\listfigurename}{Liste des figures}%
+  \renewcommand{\listtablename}{Liste des tableaux}%
+  \renewcommand{\tablename}{Tableau}%
+  \renewcommand{\appendixname}{Annexe}%
+}
+
+\setcounter{tocdepth}{2}
+\setcounter{secnumdepth}{3}
+
+\title{Rapport de stage}
+
+\begin{document}
+
+%----------- Informations du rapport ---------
+
+\UE{Stage -- Été 2026} % affiché sur la page de garde et en bas à gauche
+\titre{Autoscaling des pods Kubernetes par apprentissage par renforcement}
+\sujet{Apprentissage par renforcement et Kubernetes}
+\Encadrants{M. Ahmed \textsc{Hadri}\\Pr. Driss \textsc{Allaki}}
+\eleves{Mohammed Amine \textsc{Raguig}}
+
+%----------- Initialisation -------------------
+
+\fairemarges
+% Même page de garde que la classe, avec des espaces plus petits : le titre tient sur
+% deux lignes et, sans ça, la date passe seule sur une deuxième page.
+\renewcommand{\fairepagedegarde}{
+\begin{titlepage}
+\ThisLRCornerWallPaper{2.2}{blue clouds.jpg}
+	\centering
+	\includegraphics[width=0.65\textwidth]{Logo_inpt.PNG}\par\vspace{1cm}
+	{\scshape\LARGE Institut National des Postes et Télécommunications \par}
+	\vspace{1.2cm}
+	{\scshape\Large \UE \\ \sujet \\ Rapport\par}
+	\vspace{1cm}
+	\rule{\linewidth}{0.2 mm} \\[0.4 cm]
+	{\huge\bfseries \titre \par}
+	\rule{\linewidth}{0.2 mm} \\[1.2 cm]
+	\begin{minipage}{0.5\textwidth}
+		\begin{flushleft} \large
+		\emph{\textbf{Réalisé par :}}\\
+		\eleves\\
+		\end{flushleft}
+	\end{minipage}
+	~
+	\begin{minipage}{0.4\textwidth}
+		\begin{flushright} \large
+		\emph{\textbf{Encadrants :}} \\
+		\Encadrants\\
+		\end{flushright}
+	\end{minipage}
+	\vfill
+\end{titlepage}
+}
+% titre court dans le pied de page (le titre complet ne tient pas sur une ligne)
+\cfoot{Rapport - \textbf{Autoscaling Kubernetes par RL}}
+\fairepagedegarde
+
+
+% ============================================================
+\clearpage
+\section*{Remerciements}
+\addcontentsline{toc}{section}{Remerciements}
+\markboth{Remerciements}{Remerciements}
+
+Je tiens à remercier M. Ahmed HADRI, qui m'a suivi au quotidien pendant ce stage. Il a pris le temps de discuter avec moi des choix techniques, des jeux de données à utiliser et de la manière de lire les résultats, et ses remarques m'ont souvent évité de partir dans la mauvaise direction.
+
+
+Je remercie aussi le Professeur Driss ALLAKI pour son encadrement académique et pour m'avoir proposé un sujet qui relie l'apprentissage par renforcement et le cloud, deux domaines que je voulais découvrir.
+
+
+Merci à l'équipe SEEDS du laboratoire STRS de l'INPT pour l'accueil et pour le cadre de travail.
+
+
+Enfin, je remercie ma famille et mes amis pour leur soutien pendant ces semaines de travail.
+
+
+
+% ============================================================
+\clearpage
+\section*{Résumé}
+\addcontentsline{toc}{section}{Résumé}
+\markboth{Résumé}{Résumé}
+
+Kubernetes adapte le nombre de répliques d'un service avec le Horizontal Pod Autoscaler (HPA), une règle simple qui compare l'utilisation CPU à une cible. Cette règle réagit après coup et ne prend pas en compte la latence, le coût ou le nombre de changements. Dans ce stage, j'ai étudié si un agent d'apprentissage par renforcement peut faire mieux.
+
+
+J'ai formulé le problème comme un processus de décision markovien, codé un simulateur compatible Gymnasium et entraîné sept agents avec Stable-Baselines3 (DQN, deux versions de DDPG, TD3, SAC et deux versions de PPO). Les agents ont été testés sur une charge synthétique puis sur quatre sources réelles : Azure Functions, les machines et les microservices d'Alibaba, et les VM de GWA-T (Bitbrains), toujours sur des traces que l'agent n'a pas vues pendant l'entraînement.
+
+
+SAC donne la meilleure récompense sur les quatre sources réelles, suivi de près par TD3 et DDPG ajusté. Le DDPG original reste bloqué à 2 ou 10 répliques, et j'ai montré que la sortie de son acteur est saturée. Quand la cible CPU de HPA est réglée correctement, l'avantage des agents diminue nettement mais ne disparaît pas sur les traces réelles.
+
+
+\textbf{Mots-clés :} Kubernetes, HPA, autoscaling, apprentissage par renforcement, DQN, DDPG, SAC, TD3, PPO.
+
+
+
+% ============================================================
+\clearpage
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+\markboth{Abstract}{Abstract}
+
+Kubernetes scales services with the Horizontal Pod Autoscaler (HPA), which compares CPU utilisation with a target. During this internship I formulated pod autoscaling as a Markov decision process, built a Gymnasium simulator and trained seven Stable-Baselines3 agents (DQN, two DDPG variants, TD3, SAC and two PPO variants). They were evaluated on a synthetic load and on held-out traces from Azure Functions, Alibaba machines, Alibaba microservices and GWA-T. SAC obtains the best reward on all four real sources, close to TD3 and tuned DDPG. The original DDPG stays at a constant replica count because its actor output is saturated. Tuning the HPA target reduces the advantage of the agents but does not remove it on real traces.
+
+
+
+% ============================================================
+\clearpage
+\section*{Liste des abréviations}
+\addcontentsline{toc}{section}{Liste des abréviations}
+\markboth{Liste des abréviations}{Liste des abréviations}
+
+\begin{center}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l>{\raggedright\arraybackslash}X}
+\toprule
+CPU & Central Processing Unit \\
+DDPG & Deep Deterministic Policy Gradient \\
+DQN & Deep Q-Network \\
+GAE & Generalized Advantage Estimation \\
+HPA & Horizontal Pod Autoscaler \\
+INPT & Institut National des Postes et Télécommunications \\
+MDP & Markov Decision Process (processus de décision markovien) \\
+MLP & Multi-Layer Perceptron \\
+PPO & Proximal Policy Optimization \\
+RL & Reinforcement Learning (apprentissage par renforcement) \\
+SAC & Soft Actor-Critic \\
+SB3 & Stable-Baselines3 \\
+SLA & Service Level Agreement (ici : latence \ensuremath{\leq} 200 ms) \\
+TD3 & Twin Delayed DDPG \\
+VM & Virtual Machine \\
+VPA & Vertical Pod Autoscaler \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+
+\clearpage
+\tabledematieres
+\clearpage
+
+\listoffigures
+\clearpage
+
+\listoftables
+\clearpage
+
+
+% ============================================================
+\clearpage
+\section*{Introduction générale}
+\addcontentsline{toc}{section}{Introduction générale}
+\markboth{Introduction générale}{Introduction générale}
+
+Les applications web actuelles tournent souvent sous forme de petits services déployés dans des conteneurs. Kubernetes est devenu l'outil le plus utilisé pour gérer ces conteneurs : il les lance, les redémarre en cas de panne et peut aussi changer leur nombre selon la charge. Ce dernier point s'appelle l'autoscaling horizontal.
+
+
+Le mécanisme fourni par défaut, le Horizontal Pod Autoscaler (HPA), suit une règle fixe : si l'utilisation CPU moyenne dépasse une cible, il ajoute des pods, sinon il en enlève. C'est simple et fiable, mais la règle ne regarde que la dernière mesure. Elle ne sait pas si la charge est en train de monter, elle ne connaît pas la latence vue par les utilisateurs et elle ne compte pas le coût des pods en trop.
+
+
+L'apprentissage par renforcement (RL) propose une autre approche : au lieu d'écrire la règle à la main, on laisse un agent l'apprendre en essayant des actions et en recevant une récompense. Le sujet de mon stage était de tester cette idée sur l'autoscaling de pods. J'ai commencé par les bases du RL, puis j'ai construit un simulateur, entraîné DQN et DDPG sur une charge synthétique, et j'ai ensuite étendu le travail à des traces réelles et à d'autres algorithmes (TD3, SAC et PPO).
+
+
+Ce rapport suit l'ordre du travail. Le premier chapitre présente le contexte et la problématique, le deuxième la gestion du projet et le troisième les notions théoriques. Le quatrième chapitre décrit la conception (architecture, formulation MDP, données), le cinquième la réalisation étape par étape, et le sixième les résultats. Le dernier chapitre discute ces résultats, les difficultés rencontrées et les suites possibles.
+
+
+
+% ============================================================
+\clearpage
+\section{Contexte général du projet}
+
+\textit{Ce chapitre présente l'organisme d'accueil, le contexte technique du sujet, la problématique et les objectifs fixés au début du stage.}
+
+
+
+\subsection{Organisme d'accueil}
+
+J'ai effectué mon stage à l'Institut National des Postes et Télécommunications (INPT) à Rabat, au sein de l'équipe SEEDS du laboratoire STRS. L'INPT est une école d'ingénieurs créée en 1961, spécialisée dans les télécommunications, les réseaux et l'informatique. Elle forme des ingénieurs et accueille aussi des activités de recherche dans ses laboratoires.
+
+
+L'équipe SEEDS travaille notamment sur les systèmes distribués et le cloud. Mon sujet s'inscrit dans cet axe : il s'agit d'appliquer des méthodes d'apprentissage automatique à la gestion des ressources dans un cluster Kubernetes. Pendant le stage, j'étais suivi au quotidien par M. Ahmed HADRI, et l'encadrement académique était assuré par le Pr. Driss ALLAKI.
+
+
+
+\subsection{Contexte du projet}
+
+Dans Kubernetes, une application est déployée sous forme de pods, et un \textit{Deployment} indique combien de copies (répliques) de chaque pod doivent tourner. Quand le trafic augmente, il faut plus de répliques pour garder une latence correcte. Quand il baisse, il faut en retirer pour ne pas payer des ressources inutiles.
+
+
+Kubernetes propose trois mécanismes d'autoscaling, résumés dans le tableau ci-dessous. Mon stage porte uniquement sur le premier, le HPA.
+
+
+\begin{table}[H]
+  \centering
+  \caption{Les trois mécanismes d'autoscaling de Kubernetes}
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash\hsize=1.18\hsize}X>{\raggedright\arraybackslash\hsize=0.85\hsize}X}
+\toprule
+\textbf{Mécanisme} & \textbf{Ce qu'il change} & \textbf{Exemple} \\
+\midrule
+HPA (Horizontal Pod Autoscaler) & Le nombre de répliques d'un pod & passer de 3 à 7 pods \\
+VPA (Vertical Pod Autoscaler) & Les ressources CPU/mémoire d'un pod & passer de 0,5 à 1 CPU par pod \\
+Cluster Autoscaler & Le nombre de n\oe{}uds du cluster & ajouter une machine \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Le HPA calcule le nombre de répliques voulu avec la formule suivante \cite{kubernetesHPA} :
+
+
+\[
+N_{\text{voulu}} = \left\lceil N_{\text{actuel}} \times \frac{C_{\text{actuel}}}{C_{\text{cible}}} \right\rceil
+\]
+
+Par exemple, avec 4 pods à 80 \% de CPU et une cible de 50 \%, le HPA demande \ensuremath{\lceil}4 \ensuremath{\times} 80 / 50\ensuremath{\rceil} = \ensuremath{\lceil}6,4\ensuremath{\rceil} = 7 pods. La cible la plus courante est 50 \%.
+
+
+
+\subsection{Problématique}
+
+Le HPA a trois limites qui ont motivé ce travail :
+
+
+\begin{itemize}
+  \item il réagit à la dernière mesure, donc toujours un peu en retard quand la charge monte vite ;
+  \item il ne regarde que le CPU, alors que l'utilisateur ressent la latence ;
+  \item il n'a pas de notion de coût ni de stabilité : il peut ajouter et retirer des pods très souvent.
+\end{itemize}
+
+La question de départ était donc la suivante :
+
+
+\begin{quote}
+\itshape Est-ce qu'un agent d'apprentissage par renforcement peut apprendre une politique d'autoscaling qui respecte mieux la latence cible, avec moins de pods et moins de changements que le HPA ?
+\end{quote}
+
+La difficulté vient du fait que chaque décision a des effets sur la suite : ajouter un pod trop tard provoque des violations du SLA, en ajouter trop tôt coûte cher, et changer trop souvent rend le système instable. C'est un problème de décision séquentielle, ce qui correspond bien au cadre du RL.
+
+
+
+\subsection{Objectifs du stage}
+
+Au début du stage, les objectifs fixés avec mon encadrant étaient :
+
+
+\begin{enumerate}
+  \item étudier les bases du RL, en particulier DQN et DDPG ;
+  \item formuler l'autoscaling comme un MDP (état, action, récompense) ;
+  \item coder un simulateur au format Gymnasium ;
+  \item entraîner un agent DQN (actions discrètes) et un agent DDPG (actions continues) ;
+  \item les comparer au HPA et à une politique aléatoire sur le SLA, le coût et la stabilité ;
+  \item passer ensuite à des données de trafic réelles.
+\end{enumerate}
+
+Après les premiers résultats, le périmètre a été élargi : j'ai ajouté TD3, SAC et PPO, une version ajustée de DDPG, et trois sources de données réelles en plus d'Azure (Alibaba machines, Alibaba microservices et GWA-T).
+
+
+
+\subsection{Démarche suivie}
+
+J'ai suivi une démarche progressive, du plus simple au plus complet. J'ai d'abord travaillé sur une charge synthétique en forme de sinusoïde, que je comprenais entièrement. Comme ça, quand un résultat était bizarre, je savais que le problème venait de mon code et pas des données. Une fois DQN validé sur cette charge, j'ai ajouté DDPG, puis les vraies traces Azure, puis les autres algorithmes et les autres jeux de données.
+
+
+
+% ============================================================
+\clearpage
+\section{Gestion de projet}
+
+\textit{Ce chapitre décrit la méthode de travail, le découpage du stage en sprints, le planning réel et les outils utilisés.}
+
+
+
+\subsection{Méthode de travail}
+
+J'ai travaillé avec une méthode inspirée de Scrum, adaptée à un projet de recherche mené seul. Le travail était découpé en sprints d'une semaine, en suivant le planning hebdomadaire fixé au début du stage. Le lundi, je reprenais l'objectif de la semaine (par exemple : \og{}un DQN entraîné et comparé au HPA\fg{}). Le vendredi, je faisais un point avec mon encadrant pour montrer le livrable de la semaine (code, courbes ou tableau de résultats) et décider de la semaine suivante. Je gardais aussi une trace des résultats dans un journal de projet, ce qui m'a beaucoup servi pour écrire ce rapport.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/diag_01}
+  \caption{Cycle de travail inspiré de Scrum utilisé pendant le stage}
+\end{figure}
+
+Les rôles de Scrum étaient simplifiés : mon encadrant jouait le rôle du \textit{Product Owner} (il validait les priorités), et je faisais tout le développement.
+
+
+
+\subsection{Découpage en sprints}
+
+\begin{table}[H]
+  \centering
+  \caption{Découpage du stage en sprints hebdomadaires}
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash\hsize=0.44\hsize}X>{\raggedright\arraybackslash\hsize=0.44\hsize}X>{\raggedright\arraybackslash\hsize=1.78\hsize}X>{\raggedright\arraybackslash\hsize=1.33\hsize}X}
+\toprule
+\textbf{Semaine} & \textbf{Dates} & \textbf{Travail réalisé} & \textbf{Livrable et point du vendredi} \\
+\midrule
+S1 & 01/07 -- 12/07 & Lecture sur le RL, DQN et DDPG ; installation de Python, Gymnasium et Stable-Baselines3 ; dépôt Git & Fiche de lecture ; réunion de lancement le 10/07 \\
+S2 & 13/07 -- 19/07 & Formulation du MDP : état, actions, récompense & Spécification du MDP ; validation le 17/07 \\
+S3 & 20/07 -- 26/07 & Simulateur Gymnasium, correction du bug de la récompense, baseline HPA, premier DQN & Environnement testé, comparaison Random / HPA / DQN ; démo le 24/07 \\
+S4 & 27/07 -- 02/08 & Balayage du poids de stabilité \ensuremath{\gamma}s ; première version de DDPG & Courbes DQN et DDPG ; point le 31/07 \\
+S5 & 03/08 -- 09/08 & Lecture et préparation des traces Azure Functions & Chargeur de données vérifié ; revue de mi-parcours le 07/08 \\
+S6 & 10/08 -- 16/08 & DQN (\ensuremath{\gamma}s = 0,3 et 0,1) et DDPG sur les jours Azure & Premiers résultats sur données réelles ; point le 14/08 \\
+S7 & 17/08 -- 23/08 & DDPG ajusté, SAC, TD3, PPO discret et PPO \ensuremath{\Delta} sur Azure & Benchmark Azure ; revue des résultats le 21/08 \\
+S8 & 24/08 -- 31/08 & Traces Alibaba machines, début des microservices ; début de la rédaction & Résultats Alibaba machines ; point le 28/08 \\
+S9 & 01/09 -- 04/09 & Fin des microservices Alibaba, traces GWA-T ; finalisation du rapport & Benchmark sur les 5 sources, rapport \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+\subsection{Diagramme de Gantt}
+
+Le diagramme suivant montre le déroulement réel du stage, semaine par semaine. Les dates des tâches techniques correspondent aux dates des journaux d'entraînement TensorBoard enregistrés dans le dossier \texttt{logs/}. Les extensions à Alibaba et à GWA-T, ajoutées en cours de route, ont demandé quelques jours de plus au début de septembre.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/fig_gantt}
+  \caption{Diagramme de Gantt du stage}
+\end{figure}
+
+
+\subsection{Outils de travail}
+
+\begin{table}[H]
+  \centering
+  \caption{Outils utilisés pendant le stage}
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash\hsize=0.67\hsize}X>{\raggedright\arraybackslash\hsize=1.33\hsize}X}
+\toprule
+\textbf{Outil} & \textbf{Utilisation} \\
+\midrule
+Python 3.11 & Langage de tout le projet \\
+Visual Studio Code & Éditeur de code \\
+Gymnasium & Interface standard de l'environnement de simulation \\
+Stable-Baselines3 (PyTorch) \cite{raffin2021} & Implémentations de DQN, DDPG, TD3, SAC et PPO \\
+NumPy, Pandas & Lecture et prétraitement des traces \\
+Matplotlib & Figures et graphiques \\
+TensorBoard & Suivi des courbes d'entraînement \\
+Git et GitHub & Versionnement et partage du code \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+% ============================================================
+\clearpage
+\section{Notions théoriques}
+
+\textit{Avant de coder, j'ai passé les premières semaines à lire sur le RL et sur l'autoscaling. Ce chapitre résume ce qui est nécessaire pour comprendre la suite.}
+
+
+
+\subsection{Kubernetes et le Horizontal Pod Autoscaler}
+
+Le HPA est une boucle de contrôle. Toutes les 15 secondes par défaut, il lit la métrique des pods (via le \textit{metrics server}), calcule le nombre de répliques voulu avec la formule du chapitre 1 et met à jour le \textit{Deployment}. Il respecte un minimum et un maximum de répliques fixés par l'utilisateur.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.42\linewidth]{figures/diag_02}
+  \caption{Boucle de contrôle du Horizontal Pod Autoscaler}
+\end{figure}
+
+Ce qui m'intéressait dans cette boucle, c'est qu'elle n'a qu'un seul paramètre important : la cible CPU. Une cible basse garde beaucoup de marge (moins de violations, plus de pods), une cible haute fait l'inverse.
+
+
+
+\subsection{Apprentissage par renforcement}
+
+En RL, un agent interagit avec un environnement. À chaque pas de temps \textit{t}, il observe un état s\textsubscript{t}, choisit une action a\textsubscript{t}, puis reçoit une récompense r\textsubscript{t} et un nouvel état. Personne ne lui dit quelle était la bonne action : il doit le découvrir par essais et erreurs.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.65\linewidth]{figures/diag_03}
+  \caption{Boucle agent -- environnement}
+\end{figure}
+
+Le cadre formel est le processus de décision markovien (MDP) \cite{sutton2018}, défini par un ensemble d'états, un ensemble d'actions, une dynamique de transition et une fonction de récompense. Le but de l'agent n'est pas de maximiser la récompense immédiate mais le retour, c'est-à-dire la somme des récompenses futures avec un facteur d'actualisation \ensuremath{\gamma} entre 0 et 1 :
+
+
+\[
+G_t = r_t + \gamma\, r_{t+1} + \gamma^2 r_{t+2} + \dots
+\]
+
+La fonction Q(s, a) donne le retour attendu si on prend l'action a dans l'état s puis qu'on suit la politique. Si on connaît Q, il suffit de choisir l'action qui a la plus grande valeur.
+
+
+Un point qui m'a pris du temps à bien comprendre est le compromis exploration / exploitation. L'agent doit utiliser ce qu'il sait déjà (exploiter), mais aussi essayer d'autres actions pour voir si elles sont meilleures (explorer).
+
+
+
+\subsection{Deep Q-Network (DQN)}
+
+Quand l'état est continu, comme ici (charge, latence, CPU), on ne peut pas stocker une table Q avec une ligne par état. DQN remplace la table par un réseau de neurones : l'état entre, et le réseau donne une valeur Q pour chaque action possible \cite{mnih2015}. Pour que l'apprentissage soit stable, DQN ajoute deux mécanismes :
+
+
+\begin{itemize}
+  \item \textbf{experience replay} : les transitions (s, a, r, s') sont stockées dans une mémoire, et le réseau s'entraîne sur des échantillons tirés au hasard, ce qui casse la corrélation entre pas successifs ;
+  \item \textbf{réseau cible} : une copie figée du réseau sert à calculer la cible y = r + \ensuremath{\gamma} max\textsubscript{a'} Q\textsubscript{cible}(s', a'). Elle est mise à jour tous les C pas.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.62\linewidth]{figures/diag_04}
+  \caption{Principe de DQN appliqué à l'autoscaling (5 actions)}
+\end{figure}
+
+L'exploration se fait avec la règle \ensuremath{\varepsilon}-greedy : avec une probabilité \ensuremath{\varepsilon}, l'agent joue une action au hasard. \ensuremath{\varepsilon} commence à 1 et descend jusqu'à 0,05.
+
+
+
+\subsection{DDPG et les méthodes acteur-critique}
+
+DQN prend le maximum sur toutes les actions, ce qui n'est possible que si les actions sont en petit nombre. Pour des actions continues, DDPG \cite{lillicrap2016} apprend un deuxième réseau, l'\textbf{acteur} \ensuremath{\mu}(s), qui donne directement l'action. Le réseau Q est gardé et s'appelle le \textbf{critique}. L'acteur est entraîné pour produire les actions que le critique note le mieux.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\linewidth]{figures/diag_05}
+  \caption{Structure acteur-critique de DDPG}
+\end{figure}
+
+DDPG utilise quatre réseaux (acteur, critique et leurs copies cibles) et met à jour les cibles en douceur à chaque pas : \ensuremath{\theta}' \ensuremath{\leftarrow} \ensuremath{\tau}\ensuremath{\theta} + (1 \ensuremath{-} \ensuremath{\tau})\ensuremath{\theta}', avec \ensuremath{\tau} = 0,005 dans mon cas. Comme l'acteur est déterministe, l'exploration se fait en ajoutant un bruit gaussien à l'action.
+
+
+
+\subsection{TD3, SAC et PPO}
+
+Ces trois algorithmes ont été ajoutés après les premiers résultats de DDPG.
+
+
+\begin{itemize}
+  \item \textbf{TD3} \cite{fujimoto2018} corrige deux défauts connus de DDPG : il utilise deux critiques et prend le minimum des deux (ce qui limite la surestimation de Q), et il met à jour l'acteur moins souvent que les critiques.
+  \item \textbf{SAC} \cite{haarnoja2018} est aussi un acteur-critique, mais avec une politique stochastique. Il maximise la récompense plus un bonus d'entropie, ce qui pousse l'agent à continuer d'explorer. Le poids de l'entropie est réglé automatiquement.
+  \item \textbf{PPO} \cite{schulman2017} est une méthode \textit{on-policy} : il collecte des épisodes avec la politique actuelle, puis la met à jour en limitant la taille du changement (le \textit{clipping}). Il fonctionne avec des actions discrètes comme continues, c'est pourquoi j'ai testé deux versions.
+\end{itemize}
+
+
+\subsection{Travaux existants}
+
+Plusieurs travaux ont déjà appliqué le RL à l'autoscaling de conteneurs. Rossi et al. \cite{rossi2019} utilisent du RL avec et sans modèle pour le scaling horizontal et vertical. Le projet gym-hpa \cite{gymhpa} propose des environnements Gym pour scaler des microservices dans Kubernetes, et AWARE \cite{qiu2023aware} déploie un autoscaler RL en production. Ces travaux comparent en général leur agent à une règle à seuil avec un réglage fixe. Je suis parti de la même idée, avec un simulateur plus simple mais plusieurs sources de traces réelles.
+
+
+
+% ============================================================
+\clearpage
+\section{Conception}
+
+\textit{Ce chapitre présente l'architecture du projet, les cas d'utilisation, la formulation du MDP, les diagrammes de classes et de séquence, puis les données et le protocole d'évaluation.}
+
+
+
+\subsection{Architecture générale}
+
+Le projet est organisé en cinq blocs : le chargement des données, l'environnement de simulation, les agents, les politiques de référence et l'évaluation. Tous les agents et toutes les références utilisent le même environnement et la même fonction de récompense, ce qui rend la comparaison équitable.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.68\linewidth]{figures/diag_06}
+  \caption{Architecture générale du projet}
+\end{figure}
+
+
+\subsection{Diagramme de cas d'utilisation}
+
+Le seul utilisateur du système est la personne qui mène les expériences (ici moi). Les cas d'utilisation principaux sont présentés ci-dessous.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/diag_07}
+  \caption{Diagramme de cas d'utilisation}
+\end{figure}
+
+
+\subsection{Formulation du MDP}
+
+Cette partie a été écrite au début du stage dans un document de spécification, puis ajustée pendant le développement.
+
+
+
+\subsubsection{État}
+
+Une seule mesure de charge ne dit pas si la charge monte ou descend. J'ai donc mis dans l'état les cinq dernières charges, comme DQN empile quatre images dans les jeux Atari pour voir le mouvement :
+
+
+\[
+s_t = \left(L_{t-4},\ L_{t-3},\ L_{t-2},\ L_{t-1},\ L_t,\ \lambda_t,\ C_t,\ N_t\right)
+\]
+
+avec L la charge, \ensuremath{\lambda} la latence, C l'utilisation CPU et N le nombre de répliques. L'état contient donc 8 valeurs.
+
+
+
+\subsubsection{Actions}
+
+J'ai codé trois façons d'agir. Le nombre de répliques est toujours borné entre 2 et 10, comme le \texttt{minReplicas} et le \texttt{maxReplicas} du HPA.
+
+
+\begin{table}[H]
+  \centering
+  \caption{Les trois types d'actions de l'environnement}
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Type} & \textbf{Espace d'action} & \textbf{Effet} & \textbf{Utilisé par} \\
+\midrule
+Discret \ensuremath{\Delta} & \{\ensuremath{-}2, \ensuremath{-}1, 0, +1, +2\} & N\textsubscript{t} = N\textsubscript{t\ensuremath{-}1} + a & DQN, PPO discret \\
+Continu absolu & [2, 10] & N\textsubscript{t} = arrondi(a) & DDPG original \\
+Continu \ensuremath{\Delta} & [\ensuremath{-}2, 2] & N\textsubscript{t} = N\textsubscript{t\ensuremath{-}1} + arrondi(a) & DDPG ajusté, TD3, SAC, PPO \ensuremath{\Delta} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Au départ, j'avais choisi l'action absolue pour DDPG parce qu'elle permet de sauter de 3 à 9 pods en un seul pas lors d'un pic. On verra dans les résultats que ce choix, avec les autres réglages de départ, ne marchait pas.
+
+
+
+\subsubsection{Transition}
+
+Chaque pod traite 150 unités de charge par pas. L'utilisation, le CPU et la latence sont calculés ainsi :
+
+
+\[
+\begin{gathered} u = \frac{L}{150\,N},\qquad C = \min(100,\ 100\,u) \\ \lambda = \min\!\left(1000,\ \frac{50}{\max(0{,}01;\ 1-\min(u;\ 0{,}99))}\right)\ \text{ms} \end{gathered}
+\]
+
+La latence augmente très vite quand l'utilisation approche 100 \%, comme dans une file d'attente. Elle reste sous la cible de 200 ms tant que u \ensuremath{\leq} 0,75.
+
+
+
+\subsubsection{Récompense}
+
+\[
+r_t = -\Big(\alpha\,\max(0,\ \lambda_t-200) + \beta\, N_t + \gamma_s\,|N_t-N_{t-1}|\Big),\quad \text{bornée dans } [-50,\ 50]
+\]
+
+\begin{table}[H]
+  \centering
+  \caption{Les trois termes de la récompense}
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash\hsize=0.79\hsize}X>{\raggedright\arraybackslash\hsize=0.65\hsize}X>{\raggedright\arraybackslash\hsize=1.55\hsize}X}
+\toprule
+\textbf{Terme} & \textbf{Poids} & \textbf{Rôle} \\
+\midrule
+Violation du SLA : max(0, \ensuremath{\lambda} \ensuremath{-} 200) & \ensuremath{\alpha} = 1 & Pénalise une latence au-dessus de 200 ms \\
+Coût : N & \ensuremath{\beta} = 0,5 & Pénalise les pods en trop \\
+Stabilité : |\ensuremath{\Delta}N| & \ensuremath{\gamma}\textsubscript{s} = 0,1 & Pénalise les changements fréquents (le \og{}churn\fg{}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Le terme de stabilité existe parce qu'en vrai, chaque nouveau pod doit être planifié, télécharger son image et passer ses tests de disponibilité. Sans ce terme, l'agent pourrait changer de nombre de pods à chaque pas. Le facteur d'actualisation est \ensuremath{\gamma} = 0,99 et un épisode dure 200 pas, ce qui correspond à une journée de trace.
+
+
+
+\subsection{Diagramme de classes}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/diag_08}
+  \caption{Diagramme de classes simplifié}
+\end{figure}
+
+
+\subsection{Diagrammes de séquence}
+
+Le premier diagramme montre ce qui se passe quand je lance un script d'entraînement, par exemple \texttt{train\_sac\_realdata.py}.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/diag_09}
+  \caption{Diagramme de séquence de l'entraînement}
+\end{figure}
+
+Le second montre l'évaluation d'une politique sur les traces de test.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.80\linewidth]{figures/diag_10}
+  \caption{Diagramme de séquence de l'évaluation}
+\end{figure}
+
+
+\subsection{Jeux de données}
+
+J'ai utilisé une charge synthétique et quatre sources de traces publiques. Chaque source mesure quelque chose de différent (des invocations, une utilisation de machine, un débit de requêtes), donc j'ai dû transformer chaque trace en un seul signal de charge.
+
+
+\begin{table}[H]
+  \centering
+  \caption{Sources de charge utilisées}
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash\hsize=0.74\hsize}X>{\raggedright\arraybackslash\hsize=1.36\hsize}X>{\raggedright\arraybackslash\hsize=1.30\hsize}X>{\raggedright\arraybackslash\hsize=0.61\hsize}X}
+\toprule
+\textbf{Source} & \textbf{Contenu brut} & \textbf{Signal de charge} & \textbf{Train / test} \\
+\midrule
+Synthétique & 500 + 400 sin(2\ensuremath{\pi}t/200) + bruit N(0, 20\textsuperscript{2}) & directement & généré à chaque épisode \\
+Azure Functions 2019 \cite{azurefunctions} & invocations par minute et par fonction, 14 jours & somme de toutes les fonctions & jours 1--10 / jours 11--14 \\
+Alibaba machines 2018 \cite{guo2019} & CPU, mémoire, réseau, disque par machine & 0,65 CPU + 0,20 mém. + 0,10 réseau + 0,05 disque & 179 / 77 machines \\
+Alibaba microservices 2021 \cite{luo2021} & débit d'appels, temps de réponse, CPU/mémoire & débit, majoré par le temps de réponse et la charge des instances & 179 / 77 services \\
+GWA-T-12 Bitbrains \cite{bitbrains2015} & CPU, mémoire, disque, réseau par VM & 0,60 CPU + 0,25 mém. + 0,10 réseau + 0,05 disque & 358 / 154 VM \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Toutes les traces passent par le même pipeline :
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/diag_11}
+  \caption{Pipeline de prétraitement des traces}
+\end{figure}
+
+La mise à l'échelle dans [100, 900] permet d'utiliser le même modèle de capacité pour toutes les sources (10 pods \ensuremath{\times} 150 = 1500 unités au maximum). Pour Azure, j'utilise une mise à l'échelle min--max. Pour les autres sources, je coupe d'abord les valeurs extrêmes aux 5\textsuperscript{e} et 95\textsuperscript{e} centiles, car quelques points aberrants écrasaient le reste de la trace. Pour Alibaba et GWA-T, la séparation train/test se fait par identifiant de machine, de service ou de VM : les traces de test viennent de machines que l'agent n'a jamais vues.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\linewidth]{figures/fig_exemples_charge}
+  \caption{Exemple d'épisode de 200 pas pour chaque source, après prétraitement}
+\end{figure}
+
+La figure montre bien la différence entre les sources : la sinusoïde est très régulière, Azure suit un cycle journalier avec des pics, et les traces Alibaba et GWA-T changent beaucoup d'un pas à l'autre.
+
+
+
+\subsection{Protocole d'évaluation}
+
+Chaque politique est évaluée sur 20 épisodes des traces de test. L'épisode i utilise la graine 1000 + i, ce qui fixe la trace choisie et le bruit. Toutes les politiques voient donc exactement les mêmes 20 épisodes. Les agents jouent en mode déterministe.
+
+
+\begin{table}[H]
+  \centering
+  \caption{Métriques d'évaluation (par épisode, moyennées sur 20 épisodes)}
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash\hsize=0.79\hsize}X>{\raggedright\arraybackslash\hsize=1.43\hsize}X>{\raggedright\arraybackslash\hsize=0.79\hsize}X}
+\toprule
+\textbf{Métrique} & \textbf{Définition} & \textbf{Meilleur si} \\
+\midrule
+Récompense & somme des r\textsubscript{t} sur l'épisode & plus haute \\
+Violations SLA & nombre de pas avec \ensuremath{\lambda} > 200 ms & plus bas \\
+Dépassement cumulé & somme de max(0, \ensuremath{\lambda} \ensuremath{-} 200) en ms & plus bas \\
+Coût & somme du nombre de répliques (répliques \ensuremath{\times} pas) & plus bas \\
+Churn & somme des |\ensuremath{\Delta}N| & plus bas \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Deux politiques servent de référence : \textbf{Random}, qui joue au hasard et donne une borne basse, et \textbf{HPA}, qui applique la formule de Kubernetes avec une cible de 50 \%, bornée entre 2 et 10 et limitée à \ensuremath{\pm}2 répliques par pas comme les agents discrets.
+
+
+
+% ============================================================
+\clearpage
+\section{Réalisation}
+
+\textit{Ce chapitre suit l'ordre dans lequel j'ai construit le projet, de l'environnement de simulation jusqu'aux scripts d'évaluation.}
+
+
+
+\subsection{Environnement technique}
+
+\begin{table}[H]
+  \centering
+  \caption{Versions des principales bibliothèques}
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Bibliothèque} & \textbf{Version} \\
+\midrule
+Python & 3.11 \\
+Gymnasium & 1.3.0 \\
+Stable-Baselines3 & 2.9.0 \\
+PyTorch (CPU) & 2.10.0 \\
+NumPy / Pandas & 2.2.6 / 2.3.3 \\
+Matplotlib & 3.10.6 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Tous les entraînements ont été faits sur le CPU de mon ordinateur portable, sans GPU. C'est une contrainte qui a joué sur certains choix (nombre de pas d'entraînement, une seule graine par agent).
+
+
+
+\subsection{Structure du projet}
+
+Le code est organisé par rôle : l'environnement dans \texttt{envs/}, la référence HPA dans \texttt{baselines/}, les scripts d'entraînement dans \texttt{agents/} et les scripts d'évaluation dans \texttt{evaluation/}.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.80\linewidth]{figures/cap_arborescence}
+  \caption{Arborescence du projet}
+\end{figure}
+
+Le code est publié sur GitHub :
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/cap_github}
+  \caption{Dépôt GitHub du projet}
+\end{figure}
+
+
+\subsection{Étape 1 : le simulateur}
+
+J'ai commencé par la classe \texttt{AutoscalingEnv}, qui hérite de \texttt{gym.Env}. Le constructeur déclare l'espace d'actions (discret ou continu) et l'espace d'observation (8 valeurs). La méthode \texttt{\_generate\_load} donne la charge du pas courant, soit à partir de la sinusoïde, soit à partir d'une trace réelle choisie au hasard au début de l'épisode. La méthode \texttt{\_compute\_latency\_cpu} applique le modèle de capacité :
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/cap_code_latence}
+  \caption{Génération de la charge et calcul de la latence et du CPU}
+\end{figure}
+
+La méthode \texttt{step} applique l'action, avance d'un pas, calcule la latence et la récompense. La même méthode sert aux trois types d'actions : seule la partie qui transforme l'action en nombre de répliques change.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/cap_code_step}
+  \caption{Méthode step de l'environnement}
+\end{figure}
+
+Avant de brancher un agent, j'ai testé l'environnement avec une politique aléatoire. Le premier essai donnait une récompense d'environ \ensuremath{-}38 900 par épisode, ce qui n'avait pas de sens. Deux problèmes se cumulaient :
+
+
+\begin{itemize}
+  \item la latence n'était pas bornée : près de 100 \% d'utilisation, un seul pas pouvait coûter environ \ensuremath{-}4800 ;
+  \item avec 100 unités par pod, la capacité maximale (10 \ensuremath{\times} 100 = 1000) dépassait à peine le pic de charge (900), donc même une bonne politique n'avait presque pas de marge.
+\end{itemize}
+
+J'ai corrigé cela en bornant la latence à 1000 ms, en bornant la récompense dans [\ensuremath{-}50, 50] (comme le \textit{reward clipping} de l'article DQN), en passant la capacité à 150 unités par pod et en ajoutant une graine dans \texttt{reset}. La récompense d'une politique aléatoire est alors passée à environ \ensuremath{-}4100 par épisode, avec un comportement logique : mauvais pendant le pic, correct pendant le creux.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.90\linewidth]{figures/cap_env_aleatoire}
+  \caption{Test de l'environnement avec une politique aléatoire}
+\end{figure}
+
+J'ai ensuite enregistré l'environnement sous trois noms, un par type d'action, pour pouvoir le créer avec \texttt{gym.make} :
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/cap_code_register}
+  \caption{Enregistrement des environnements dans Gymnasium}
+\end{figure}
+
+
+\subsection{Étape 2 : la référence HPA}
+
+La classe \texttt{HPAPolicy} reprend exactement la formule de Kubernetes. Dans le script d'évaluation, le résultat est converti en une action discrète (changement limité à \ensuremath{\pm}2), pour que le HPA respecte les mêmes contraintes que DQN.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/cap_code_hpa}
+  \caption{Classe HPAPolicy}
+\end{figure}
+
+
+\subsection{Étape 3 : DQN sur la charge synthétique}
+
+Pour DQN, j'ai utilisé l'implémentation de Stable-Baselines3 avec une politique \texttt{MlpPolicy} : l'état est un vecteur de 8 nombres, donc pas besoin de couches convolutives. Les principaux réglages sont un taux d'apprentissage de 10\textsuperscript{-3}, une mémoire de 50 000 transitions, une mise à jour du réseau cible tous les 500 pas et une décroissance de \ensuremath{\varepsilon} sur les 30 premiers pourcents de l'entraînement.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.70\linewidth]{figures/cap_entrainement_dqn}
+  \caption{Sortie de Stable-Baselines3 pendant un entraînement DQN (court essai relancé pour la capture)}
+\end{figure}
+
+Sur 100 000 pas (500 épisodes), la récompense moyenne monte puis se stabilise vers \ensuremath{-}900, pendant que \ensuremath{\varepsilon} descend jusqu'à 0,05. La perte, elle, ne descend pas proprement : elle oscille entre 4 et 24 environ. Au début ça m'a inquiété, mais c'est normal en DQN, car la cible est calculée avec le réseau lui-même. C'est la récompense qu'il faut regarder.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/fig_dqn_entrainement}
+  \caption{Entraînement de DQN sur la charge synthétique (journaux TensorBoard)}
+\end{figure}
+
+La première évaluation (fin juillet, avec \ensuremath{\gamma}\textsubscript{s} = 0,3 dans la récompense) montrait que DQN faisait beaucoup moins de violations que Random et restait proche du HPA, mais qu'il changeait le nombre de répliques à presque chaque pas (churn de 183 contre 45 pour le HPA). J'ai donc testé plusieurs poids de stabilité :
+
+
+\begin{table}[H]
+  \centering
+  \caption{Balayage du poids de stabilité \ensuremath{\gamma}s pour DQN (charge synthétique, juillet)}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}Xr>{\raggedleft\arraybackslash}Xrr}
+\toprule
+\textbf{Politique} & \textbf{Récompense} & \textbf{Dépassement SLA (ms)} & \textbf{Coût} & \textbf{Churn} \\
+\midrule
+Random & \ensuremath{-}4153,1 & 48 956,4 & 1138,2 & 198,2 \\
+HPA & \ensuremath{-}751,8 & 207,8 & 1323,6 & 44,8 \\
+DQN (\ensuremath{\gamma}s = 0,3) & \ensuremath{-}767,5 & 374,7 & 1263,8 & 28,2 \\
+DQN (\ensuremath{\gamma}s = 0,7) & \ensuremath{-}862,5 & 776,7 & 1234,5 & 65,7 \\
+DQN (\ensuremath{\gamma}s = 1,0) & \ensuremath{-}882,6 & 207,8 & 1595,8 & 39,5 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/policy_comparison_bars}
+  \caption{Graphique produit par plots.py en juillet pour le balayage de \ensuremath{\gamma}s}
+\end{figure}
+
+Je m'attendais à ce que le churn baisse régulièrement quand \ensuremath{\gamma}\textsubscript{s} augmente, mais ce n'est pas le cas : à \ensuremath{\gamma}\textsubscript{s} = 0,7, le churn et les violations remontent. La raison est que chaque entraînement part de poids aléatoires différents, et deux entraînements avec les mêmes réglages peuvent donner des politiques assez différentes. J'en ai retenu qu'un seul entraînement par réglage ne suffit pas pour conclure, ce qui revient dans les limites à la fin du rapport.
+
+
+
+\subsection{Étape 4 : première version de DDPG}
+
+Pour DDPG, j'ai utilisé l'environnement à action absolue et un bruit gaussien d'écart-type 1,0. Le premier entraînement avançait à 12--18 pas par seconde, contre 500--600 pour DQN, parce que DDPG fait une mise à jour à chaque pas avec quatre réseaux. Après réglage, j'ai pu faire 100 000 pas, mais le résultat était mauvais : la récompense restait autour de \ensuremath{-}6000 et ne montait jamais.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.80\linewidth]{figures/fig_ddpg_entrainement}
+  \caption{DDPG original et DDPG ajusté sur la charge synthétique}
+\end{figure}
+
+En regardant les actions, j'ai vu que l'agent choisissait toujours 2 répliques, quelle que soit la charge. Sur le moment, j'ai pensé que c'était à cause de l'action absolue, qui permet de sauter directement à une borne. J'ai donc construit une version ajustée de DDPG (étape 6). L'analyse plus précise de cet échec est dans le chapitre des résultats.
+
+
+
+\subsection{Étape 5 : passage aux traces Azure}
+
+Une fois le pipeline validé sur la sinusoïde, je suis passé aux vraies données. La fonction \texttt{load\_azure\_day} lit un fichier journalier du dataset Azure Functions 2019, additionne les invocations de toutes les fonctions minute par minute, puis fait la moyenne par blocs de 7 minutes pour obtenir 200 pas. Le petit script \texttt{check\_data\_loader.py} m'a servi à vérifier visuellement le résultat :
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.80\linewidth]{figures/day01_check}
+  \caption{Vérification du chargement du jour 1 d'Azure (figure produite par check\_data\_loader.py)}
+\end{figure}
+
+Les jours 1 à 10 servent à l'entraînement et les jours 11 à 14 au test. Sur ces données, j'ai entraîné DQN avec \ensuremath{\gamma}\textsubscript{s} = 0,3, puis une deuxième fois avec \ensuremath{\gamma}\textsubscript{s} = 0,1 (appelé \og{}DQN (\ensuremath{\gamma}s=0,1)\fg{} dans la suite), et DDPG original. Le nombre de pas a été augmenté à 150 000, car l'agent doit maintenant apprendre sur 10 journées différentes au lieu d'une sinusoïde répétée.
+
+
+
+\subsection{Étape 6 : DDPG ajusté, TD3, SAC et PPO}
+
+Pour savoir si l'échec de DDPG venait de l'algorithme ou de mes réglages, j'ai changé plusieurs choses à la fois :
+
+
+\begin{table}[H]
+  \centering
+  \caption{Modifications entre DDPG original et DDPG ajusté}
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Réglage} & \textbf{DDPG original} & \textbf{DDPG ajusté} \\
+\midrule
+Action & absolue dans [2, 10] & changement dans [\ensuremath{-}2, 2] \\
+Normalisation (VecNormalize) & non & observations et récompenses \\
+Bruit d'exploration \ensuremath{\sigma} & 1,0 & 0,35 \\
+Taux d'apprentissage & 10\textsuperscript{-3} & 3 \ensuremath{\times} 10\textsuperscript{-4} \\
+Mémoire / batch / début & 50 000 / défaut / défaut & 100 000 / 128 / 5000 pas \\
+Réseau & défaut SB3 & [128, 128] \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/cap_code_ddpg_ajuste}
+  \caption{Script d'entraînement de DDPG ajusté}
+\end{figure}
+
+La normalisation a demandé une attention particulière : les statistiques de \texttt{VecNormalize} (moyenne et variance des observations) sont sauvegardées dans un fichier \texttt{.pkl} à côté du modèle. À l'évaluation, il faut recharger ce fichier et le figer, sinon l'agent reçoit des observations à une échelle qu'il ne connaît pas.
+
+
+DDPG ajusté a tout de suite fonctionné. J'ai ensuite ajouté TD3 et SAC avec les mêmes réglages (TD3 avec un retard de mise à jour de l'acteur de 2, SAC avec l'entropie réglée automatiquement), puis PPO en deux versions : PPO discret, avec les mêmes actions que DQN, et PPO \ensuremath{\Delta}, avec l'action continue bornée. Les hyperparamètres complets sont dans l'annexe A.
+
+
+
+\subsection{Étape 7 : traces Alibaba et GWA-T}
+
+Pour vérifier que les conclusions ne dépendaient pas d'Azure, j'ai ajouté trois autres sources. Le fichier \texttt{machine\_usage.csv} d'Alibaba est très gros, donc je le lis par morceaux de 500 000 lignes avec Pandas et je garde 256 machines. La charge d'une machine combine plusieurs ressources, avec un poids plus fort sur le CPU puisque le HPA est basé sur le CPU :
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/cap_code_pression_alibaba}
+  \caption{Calcul de la charge d'une machine Alibaba}
+\end{figure}
+
+Pour les microservices Alibaba, je garde les 256 services qui ont le plus de mesures et je combine le débit d'appels avec le temps de réponse et la charge CPU/mémoire des instances. Pour GWA-T, chaque fichier CSV correspond à une VM et la charge est calculée comme pour Alibaba. Dans les trois cas, le résultat est sauvegardé dans un cache \texttt{.npz}, ce qui évite de relire les fichiers bruts (plusieurs gigaoctets) à chaque entraînement.
+
+
+
+\subsection{Étape 8 : scripts d'évaluation}
+
+Le c\oe{}ur de l'évaluation est la fonction \texttt{run\_episode}, qui joue un épisode et cumule les métriques, et \texttt{evaluate\_policy}, qui répète l'épisode 20 fois avec des graines fixes.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/cap_code_eval}
+  \caption{Fonctions d'évaluation communes à toutes les sources}
+\end{figure}
+
+Il y a un script d'évaluation par source. Chacun charge les modèles disponibles, les compare au HPA et à Random, et affiche un tableau :
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.90\linewidth]{figures/cap_evaluation_synth}
+  \caption{Résultat du script d'évaluation sur la charge synthétique}
+\end{figure}
+
+Pendant les entraînements, je suivais les courbes dans TensorBoard, ce qui permettait de repérer vite un agent bloqué :
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/cap_tensorboard}
+  \caption{Suivi des entraînements sur Azure dans TensorBoard}
+\end{figure}
+
+
+% ============================================================
+\clearpage
+\section{Résultats}
+
+\textit{Ce chapitre présente les résultats de toutes les politiques, source par source, puis une synthèse, une analyse du HPA avec une cible réglée et une explication de l'échec du DDPG original. Tous les résultats sont sur les traces de test, moyennés sur 20 épisodes.}
+
+
+
+\subsection{Charge synthétique}
+
+\begin{table}[H]
+  \centering
+  \caption{Résultats sur la charge synthétique}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}Xr>{\raggedleft\arraybackslash}X>{\raggedleft\arraybackslash}Xrr}
+\toprule
+\textbf{Politique} & \textbf{Récompense} & \textbf{Violations (pas)} & \textbf{Dépassement (ms)} & \textbf{Coût} & \textbf{Churn} \\
+\midrule
+Random & \ensuremath{-}3842,6 & 70,5 & 44 591,4 & 1173,1 & 195,5 \\
+HPA & \ensuremath{-}718,2 & 1,1 & 189,3 & 1323,8 & 44,4 \\
+DQN & \ensuremath{-}744,6 & 3,5 & 363,9 & 1241,3 & 24,8 \\
+DDPG original & \ensuremath{-}7369,0 & 148,2 & 111 228,7 & 400,0 & 0,0 \\
+\textbf{DDPG ajusté} & \textbf{\ensuremath{-}628,9} & \textbf{1,9} & \textbf{205,0} & \textbf{1113,0} & \textbf{70,8} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Sur la sinusoïde, DDPG ajusté obtient la meilleure récompense. Il fait un peu plus de violations que le HPA (1,9 contre 1,1 pas par épisode), mais avec 16 \% de répliques en moins. DQN est un peu derrière le HPA. DDPG original reste à 2 répliques pendant tout l'épisode (coût de 400 = 2 \ensuremath{\times} 200, churn nul) et viole le SLA sur 148 pas sur 200.
+
+
+
+\subsection{Azure Functions}
+
+\begin{table}[H]
+  \centering
+  \caption{Résultats sur les jours de test Azure (jours 11 à 14)}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}Xr>{\raggedleft\arraybackslash}X>{\raggedleft\arraybackslash}Xrr}
+\toprule
+\textbf{Politique} & \textbf{Récompense} & \textbf{Violations (pas)} & \textbf{Dépassement (ms)} & \textbf{Coût} & \textbf{Churn} \\
+\midrule
+Random & \ensuremath{-}3548,8 & 63,7 & 40 265,0 & 1173,1 & 195,5 \\
+HPA & \ensuremath{-}840,2 & 5,4 & 1092,7 & 1287,0 & 187,8 \\
+DQN (\ensuremath{\gamma}s = 0,3) & \ensuremath{-}1406,8 & 22,8 & 5178,6 & 1050,5 & 109,9 \\
+DQN (\ensuremath{\gamma}s = 0,1) & \ensuremath{-}932,5 & 6,2 & 1444,0 & 1351,8 & 325,6 \\
+DDPG original & \ensuremath{-}1000,8 & 0,0 & 0,0 & 2000,0 & 8,0 \\
+DDPG ajusté & \ensuremath{-}744,6 & 2,8 & 717,7 & 1265,2 & 173,2 \\
+TD3 & \ensuremath{-}733,2 & 2,5 & 598,8 & 1259,5 & 168,2 \\
+\textbf{SAC} & \textbf{\ensuremath{-}702,9} & \textbf{2,4} & \textbf{452,6} & \textbf{1250,6} & \textbf{146,0} \\
+PPO discret & \ensuremath{-}739,9 & 3,0 & 527,9 & 1296,5 & 215,2 \\
+PPO \ensuremath{\Delta} & \ensuremath{-}740,2 & 1,9 & 507,7 & 1318,6 & 192,2 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Sur Azure, les quatre acteurs-critiques et les deux PPO battent le HPA. SAC est le meilleur : il fait moins de violations que le HPA (2,4 contre 5,4 pas par épisode) avec un peu moins de répliques et moins de churn. DQN est très sensible au poids de stabilité : avec \ensuremath{\gamma}\textsubscript{s} = 0,3, il change trop rarement de taille et laisse passer 22,8 violations par épisode. Avec \ensuremath{\gamma}\textsubscript{s} = 0,1, il réagit mieux, mais au prix d'un churn très élevé (325). Cette fois, DDPG original reste bloqué à 10 répliques : aucune violation, mais le coût maximum.
+
+
+
+\subsection{Alibaba machines}
+
+\begin{table}[H]
+  \centering
+  \caption{Résultats sur les machines Alibaba de test (77 machines)}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}Xr>{\raggedleft\arraybackslash}X>{\raggedleft\arraybackslash}Xrr}
+\toprule
+\textbf{Politique} & \textbf{Récompense} & \textbf{Violations (pas)} & \textbf{Dépassement (ms)} & \textbf{Coût} & \textbf{Churn} \\
+\midrule
+Random & \ensuremath{-}3414,2 & 61,1 & 37 659,9 & 1173,1 & 195,5 \\
+HPA & \ensuremath{-}1329,8 & 16,4 & 5965,5 & 1258,7 & 192,1 \\
+DQN & \ensuremath{-}1297,4 & 17,1 & 5484,2 & 1209,7 & 234,8 \\
+DDPG original & \ensuremath{-}7852,6 & 158,7 & 115 233,8 & 400,0 & 0,0 \\
+DDPG ajusté & \ensuremath{-}779,3 & 2,4 & 442,9 & 1388,4 & 143,8 \\
+TD3 & \ensuremath{-}774,3 & 1,6 & 150,3 & 1439,1 & 136,2 \\
+\textbf{SAC} & \textbf{\ensuremath{-}770,5} & \textbf{1,1} & \textbf{144,5} & \textbf{1467,2} & \textbf{114,3} \\
+PPO discret & \ensuremath{-}812,2 & 1,9 & 211,6 & 1500,8 & 178,8 \\
+PPO \ensuremath{\Delta} & \ensuremath{-}812,1 & 0,8 & 147,3 & 1554,3 & 145,4 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+C'est la source où l'écart avec le HPA est le plus grand. Avec une cible de 50 \%, le HPA laisse passer 16,4 violations par épisode, parce que la charge des machines change brusquement. Les agents acteur-critique gardent plus de pods (environ 1440 répliques\ensuremath{\times}pas contre 1259) et ramènent les violations à 1 ou 2 par épisode. SAC, TD3 et DDPG ajusté sont à moins de 9 points l'un de l'autre.
+
+
+
+\subsection{Alibaba microservices}
+
+\begin{table}[H]
+  \centering
+  \caption{Résultats sur les microservices Alibaba de test (77 services)}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}Xr>{\raggedleft\arraybackslash}X>{\raggedleft\arraybackslash}Xrr}
+\toprule
+\textbf{Politique} & \textbf{Récompense} & \textbf{Violations (pas)} & \textbf{Dépassement (ms)} & \textbf{Coût} & \textbf{Churn} \\
+\midrule
+Random & \ensuremath{-}3491,4 & 62,0 & 38 453,8 & 1173,1 & 195,5 \\
+HPA & \ensuremath{-}747,0 & 2,5 & 639,5 & 1274,9 & 106,9 \\
+DQN & \ensuremath{-}695,9 & 1,7 & 502,2 & 1231,3 & 192,7 \\
+DDPG original & \ensuremath{-}1000,8 & 0,0 & 0,0 & 2000,0 & 8,0 \\
+DDPG ajusté & \ensuremath{-}650,2 & 2,4 & 429,8 & 1131,3 & 128,2 \\
+TD3 & \ensuremath{-}651,6 & 2,2 & 384,5 & 1140,3 & 138,2 \\
+\textbf{SAC} & \textbf{\ensuremath{-}622,0} & \textbf{1,1} & \textbf{333,2} & \textbf{1154,0} & \textbf{90,8} \\
+PPO discret & \ensuremath{-}662,9 & 2,3 & 527,6 & 1150,8 & 101,8 \\
+PPO \ensuremath{\Delta} & \ensuremath{-}794,9 & 2,4 & 626,9 & 1372,0 & 167,5 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Sur les microservices, le HPA est déjà correct (2,5 violations). DQN fait mieux que lui ici, avec un écart plus net que sur les machines Alibaba. SAC reste le meilleur, avec moins de violations, moins de pods et le plus petit churn. PPO \ensuremath{\Delta} est ici moins bon que le HPA : il garde trop de répliques.
+
+
+
+\subsection{GWA-T (Bitbrains)}
+
+\begin{table}[H]
+  \centering
+  \caption{Résultats sur les VM GWA-T de test (154 VM)}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}Xr>{\raggedleft\arraybackslash}X>{\raggedleft\arraybackslash}Xrr}
+\toprule
+\textbf{Politique} & \textbf{Récompense} & \textbf{Violations (pas)} & \textbf{Dépassement (ms)} & \textbf{Coût} & \textbf{Churn} \\
+\midrule
+Random & \ensuremath{-}3361,9 & 59,5 & 38 469,7 & 1173,1 & 195,5 \\
+HPA & \ensuremath{-}1674,5 & 24,3 & 12 554,1 & 1173,4 & 180,2 \\
+DQN & \ensuremath{-}1681,6 & 24,6 & 12 947,9 & 1182,1 & 159,8 \\
+DDPG original & \ensuremath{-}6769,1 & 135,3 & 100 557,2 & 400,0 & 0,0 \\
+DDPG ajusté & \ensuremath{-}907,3 & 4,1 & 550,4 & 1621,2 & 102,7 \\
+TD3 & \ensuremath{-}897,3 & 3,1 & 640,3 & 1630,0 & 96,3 \\
+\textbf{SAC} & \textbf{\ensuremath{-}893,9} & \textbf{4,8} & \textbf{810,0} & \textbf{1525,5} & \textbf{73,3} \\
+PPO discret & \ensuremath{-}937,0 & 1,9 & 526,8 & 1753,5 & 120,5 \\
+PPO \ensuremath{\Delta} & \ensuremath{-}937,4 & 1,8 & 584,2 & 1736,0 & 108,3 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+GWA-T est la source la plus difficile : la charge saute presque à chaque pas (voir la figure des exemples de charge). Le HPA à 50 \% y fait 24,3 violations par épisode. Tous les agents à action continue bornée et les deux PPO font beaucoup mieux, en utilisant plus de répliques. Les PPO font le moins de violations, mais avec le coût le plus élevé, et SAC trouve le meilleur compromis.
+
+
+
+\subsection{Synthèse}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/fig_recompense_par_source}
+  \caption{Coût total d'un épisode (\ensuremath{-} récompense) par source et par politique. DDPG original et Random sont hors échelle et ne sont pas affichés.}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Meilleure politique par source}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}Xr>{\raggedleft\arraybackslash}X>{\raggedleft\arraybackslash}X}
+\toprule
+\textbf{Source} & \textbf{Meilleure politique} & \textbf{Récompense} & \textbf{HPA (cible 50 \%)} & \textbf{Écart avec le HPA} \\
+\midrule
+Synthétique & DDPG ajusté & \ensuremath{-}628,9 & \ensuremath{-}718,2 & +12 \% \\
+Azure Functions & SAC & \ensuremath{-}702,9 & \ensuremath{-}840,2 & +16 \% \\
+Alibaba machines & SAC & \ensuremath{-}770,5 & \ensuremath{-}1329,8 & +42 \% \\
+Alibaba microservices & SAC & \ensuremath{-}622,0 & \ensuremath{-}747,0 & +17 \% \\
+GWA-T & SAC & \ensuremath{-}893,9 & \ensuremath{-}1674,5 & +47 \% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Trois choses ressortent de ces résultats :
+
+
+\begin{itemize}
+  \item les agents acteur-critique avec une action bornée et des entrées normalisées (DDPG ajusté, TD3, SAC) sont toujours dans le haut du classement, et SAC est premier sur les quatre sources réelles ;
+  \item DQN est utile comme point de départ, mais il dépend beaucoup du poids de stabilité et il ne bat le HPA que sur les deux sources Alibaba (de peu sur les machines) ;
+  \item le DDPG original échoue partout, de deux façons différentes : bloqué à 2 répliques (beaucoup de violations) ou à 10 répliques (coût maximum).
+\end{itemize}
+
+Les courbes d'entraînement confirment ce classement. Sur les quatre sources réelles, SAC, TD3, DDPG ajusté et les PPO montent vite et se stabilisent, DQN monte plus lentement et finit plus bas, et DDPG original reste plat dès le début.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/fig_courbes_reelles}
+  \caption{Courbes d'entraînement sur les quatre sources réelles (récompense moyenne par épisode, valeurs coupées à \ensuremath{-}4000)}
+\end{figure}
+
+
+\subsection{Analyse complémentaire : un HPA mieux réglé}
+
+En regardant les résultats, une question m'est venue : le HPA est comparé avec une cible de 50 \%, mais un opérateur pourrait choisir une autre cible. Sur Alibaba machines et GWA-T, le HPA fait beaucoup de violations, donc une cible plus basse l'aiderait peut-être. Pour vérifier, j'ai testé le HPA avec des cibles de 10 \% à 90 \%, en choisissant la meilleure sur les traces d'entraînement de chaque source (comme on réglerait un paramètre avec des données passées).
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/fig_reglage_hpa}
+  \caption{Coût de l'épisode du HPA selon sa cible CPU, sur les traces d'entraînement et de test}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{HPA avec la cible par défaut et avec la cible réglée}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X>{\raggedleft\arraybackslash}Xrr>{\raggedleft\arraybackslash}X>{\raggedleft\arraybackslash}X}
+\toprule
+\textbf{Source} & \textbf{Cible choisie} & \textbf{HPA 50 \%} & \textbf{HPA réglé} & \textbf{Meilleur agent} & \textbf{Gain de l'agent sur le HPA réglé} \\
+\midrule
+Synthétique & 65 \% & \ensuremath{-}718,2 & \ensuremath{-}642,3 & \ensuremath{-}628,9 & +2 \% \\
+Azure Functions & 40 \% & \ensuremath{-}840,2 & \ensuremath{-}837,1 & \ensuremath{-}702,9 & +16 \% \\
+Alibaba machines & 25 \% & \ensuremath{-}1329,8 & \ensuremath{-}908,6 & \ensuremath{-}770,5 & +15 \% \\
+Alibaba microservices & 50 \% & \ensuremath{-}747,0 & \ensuremath{-}747,0 & \ensuremath{-}622,0 & +17 \% \\
+GWA-T & 10 \% & \ensuremath{-}1674,5 & \ensuremath{-}989,4 & \ensuremath{-}893,9 & +10 \% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Le résultat est plus nuancé que la synthèse précédente. Sur Alibaba machines et GWA-T, une cible plus basse (25 \% et 10 \%) enlève presque toutes les violations du HPA, et l'écart avec les agents passe de 42--47 \% à 10--15 \%. Sur la sinusoïde, le HPA réglé est presque au niveau de DDPG ajusté. Sur Azure et les microservices, le réglage ne change presque rien. Au total, l'agent garde l'avantage sur les cinq sources, mais une bonne partie du gain mesuré contre le HPA à 50 \% venait d'un mauvais réglage du HPA plutôt que d'une meilleure politique.
+
+
+Pour voir si les agents font vraiment mieux ou s'ils choisissent juste un autre compromis, j'ai tracé chaque politique dans le plan coût / violations, avec la courbe obtenue en faisant varier la cible du HPA :
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/fig_cout_vs_sla}
+  \caption{Coût et violations SLA par épisode. La courbe grise relie le HPA pour des cibles de 10 \% à 90 \%.}
+\end{figure}
+
+Un point sous la courbe grise fait moins de violations que n'importe quel réglage du HPA pour le même coût. Sur la sinusoïde, DDPG ajusté est presque sur la courbe : il fait à peu près ce que ferait un HPA avec une autre cible. Sur les quatre sources réelles, SAC, TD3 et DDPG ajusté sont nettement sous la courbe. Par exemple, sur les microservices, SAC fait 1,1 violation par épisode là où le HPA en ferait environ 5 pour le même nombre de pods.
+
+
+La figure suivante montre un épisode Azure en détail. Le HPA à 50 \% suit la charge de près et arrive en retard sur six montées. Le HPA réglé enlève cinq de ces violations, mais en ajoutant 213 répliques\ensuremath{\times}pas. SAC n'a qu'une violation avec à peu près le même coût que le HPA à 50 \% : il change moins souvent de taille et garde une ou deux répliques de marge.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/fig_trajectoire_azure}
+  \caption{Un épisode de test Azure : charge et répliques choisies par le HPA (50 \%), le HPA réglé et SAC. En rouge : pas en violation du SLA.}
+\end{figure}
+
+
+\subsection{Pourquoi le DDPG original échoue}
+
+Au départ, j'expliquais l'échec du DDPG original par l'action absolue. Mais DDPG original et DDPG ajusté diffèrent sur plusieurs points à la fois (action, normalisation, bruit, taux d'apprentissage, taille du réseau), donc les résultats ne permettent pas de dire lequel compte. J'ai alors regardé ce qui se passe dans l'acteur.
+
+
+La sortie de l'acteur passe par une fonction tanh. Avec les modèles sauvegardés, j'ai mesuré la valeur z juste avant cette tanh sur 1000 états visités pendant 5 épisodes de test, pour quatre sources. Quand |z| dépasse 3, la dérivée de tanh est inférieure à 0,01 : le gradient qui doit corriger l'acteur devient presque nul.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.84\linewidth]{figures/fig_saturation_acteur}
+  \caption{Valeur médiane de |z| avant la tanh de sortie de l'acteur (échelle logarithmique)}
+\end{figure}
+
+Pour le DDPG original, la médiane de |z| est entre 401 et 1019, et 100 \% des états ont |z| > 3 : l'acteur est complètement saturé. Ça vient du fait que ses entrées ne sont pas normalisées : la charge et la latence vont jusqu'à 1000, alors qu'un réseau de neurones s'attend à des valeurs proches de 0. L'acteur se retrouve vite à une borne (2 ou 10 répliques selon le départ) et ne peut plus en sortir. Pour DDPG ajusté, qui reçoit des entrées normalisées, la médiane est entre 1,1 et 2,9.
+
+
+Ce résultat indique que l'absence de normalisation est une cause probable, plus que l'action absolue elle-même. Pour le prouver, il faudrait changer un seul réglage à la fois, ce que je n'ai pas eu le temps de faire pendant le stage.
+
+
+
+\subsection{Tableau récapitulatif du benchmark}
+
+Le tableau suivant regroupe tout le benchmark : une ligne par jeu de données et une colonne par algorithme. Chaque case donne la récompense moyenne sur les 20 épisodes de test (plus elle est proche de 0, mieux c'est). La meilleure valeur de chaque ligne est en gras. Un tiret indique un algorithme qui n'a pas été entraîné sur ce jeu de données. Sur Azure, la colonne DQN correspond à l'entraînement avec \ensuremath{\gamma}\textsubscript{s} = 0,3.
+
+
+\begin{landscape}
+\begin{table}[H]
+  \centering
+  \caption{Benchmark complet : récompense moyenne par jeu de données (lignes) et par algorithme (colonnes)}
+\normalsize\renewcommand{\arraystretch}{1.7}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash\hsize=1.8\hsize}X>{\raggedleft\arraybackslash\hsize=0.9273\hsize}X>{\raggedleft\arraybackslash\hsize=0.9273\hsize}X>{\raggedleft\arraybackslash\hsize=0.9273\hsize}X>{\raggedleft\arraybackslash\hsize=0.9273\hsize}X>{\raggedleft\arraybackslash\hsize=0.9273\hsize}X>{\raggedleft\arraybackslash\hsize=0.9273\hsize}X>{\raggedleft\arraybackslash\hsize=0.9273\hsize}X>{\raggedleft\arraybackslash\hsize=0.9273\hsize}X>{\raggedleft\arraybackslash\hsize=0.9273\hsize}X>{\raggedleft\arraybackslash\hsize=0.9273\hsize}X>{\raggedleft\arraybackslash\hsize=0.9273\hsize}X}
+\toprule
+\textbf{Jeu de données} & \textbf{Random} & \textbf{HPA\newline (50 \%)} & \textbf{HPA\newline réglé} & \textbf{DQN} & \textbf{DQN\newline (\ensuremath{\gamma}s = 0,1)} & \textbf{DDPG\newline original} & \textbf{DDPG\newline ajusté} & \textbf{TD3} & \textbf{SAC} & \textbf{PPO\newline discret} & \textbf{PPO \ensuremath{\Delta}} \\
+\midrule
+Synthétique & \ensuremath{-}3843 & \ensuremath{-}718 & \ensuremath{-}642 & \ensuremath{-}745 & -- & \ensuremath{-}7369 & \textbf{\ensuremath{-}629} & -- & -- & -- & -- \\
+Azure Functions & \ensuremath{-}3549 & \ensuremath{-}840 & \ensuremath{-}837 & \ensuremath{-}1407 & \ensuremath{-}933 & \ensuremath{-}1001 & \ensuremath{-}745 & \ensuremath{-}733 & \textbf{\ensuremath{-}703} & \ensuremath{-}740 & \ensuremath{-}740 \\
+Alibaba machines & \ensuremath{-}3414 & \ensuremath{-}1330 & \ensuremath{-}909 & \ensuremath{-}1297 & -- & \ensuremath{-}7853 & \ensuremath{-}779 & \ensuremath{-}774 & \textbf{\ensuremath{-}771} & \ensuremath{-}812 & \ensuremath{-}812 \\
+Alibaba microservices & \ensuremath{-}3491 & \ensuremath{-}747 & \ensuremath{-}747 & \ensuremath{-}696 & -- & \ensuremath{-}1001 & \ensuremath{-}650 & \ensuremath{-}652 & \textbf{\ensuremath{-}622} & \ensuremath{-}663 & \ensuremath{-}795 \\
+GWA-T (Bitbrains) & \ensuremath{-}3362 & \ensuremath{-}1675 & \ensuremath{-}989 & \ensuremath{-}1682 & -- & \ensuremath{-}6769 & \ensuremath{-}907 & \ensuremath{-}897 & \textbf{\ensuremath{-}894} & \ensuremath{-}937 & \ensuremath{-}937 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+\end{landscape}
+
+Ce tableau résume les conclusions de ce chapitre. SAC est le meilleur sur les quatre jeux de données réels et DDPG ajusté sur la charge synthétique, avec TD3 très proche. Tous les acteurs-critiques avec action bornée font mieux que le HPA, même réglé. DQN dépend beaucoup de la source et du poids de stabilité, et le DDPG original, bloqué à 2 ou 10 répliques, reste loin derrière les autres agents.
+
+
+
+% ============================================================
+\clearpage
+\section{Discussion}
+
+\textit{Ce chapitre fait le point sur les objectifs, les forces et faiblesses du travail, les difficultés rencontrées et les suites possibles.}
+
+
+
+\subsection{Résultats par rapport aux objectifs}
+
+\begin{table}[H]
+  \centering
+  \caption{État des objectifs à la fin du stage}
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Objectif} & \textbf{État} \\
+\midrule
+Étudier le RL, DQN et DDPG & Fait (fiche de lecture) \\
+Formuler l'autoscaling comme un MDP & Fait \\
+Coder un simulateur Gymnasium & Fait, avec trois types d'actions \\
+Entraîner DQN et DDPG & Fait, plus TD3, SAC, PPO et DDPG ajusté \\
+Comparer au HPA et à Random & Fait, avec en plus un HPA à cible réglée \\
+Passer à des données réelles & Fait sur quatre sources \\
+Tester sur un vrai cluster Kubernetes & Non fait (perspective) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+\subsection{Forces et faiblesses}
+
+\textbf{Forces.} Le même environnement et la même récompense sont utilisés pour toutes les politiques, et l'évaluation se fait toujours sur des traces que l'agent n'a pas vues, avec les mêmes graines pour tout le monde. Le projet couvre cinq sources de charge assez différentes, ce qui évite de tirer des conclusions sur un seul type de trafic. Enfin, le code est organisé pour qu'ajouter un algorithme ou une source demande seulement un nouveau script.
+
+
+\textbf{Faiblesses.} Chaque agent n'a été entraîné qu'une seule fois (graine 42). Comme on l'a vu avec le balayage de \ensuremath{\gamma}\textsubscript{s}, deux entraînements identiques peuvent donner des résultats différents, donc le classement entre SAC, TD3 et DDPG ajusté, qui sont très proches, n'est pas fiable. Le simulateur est aussi assez simple.
+
+
+
+\subsection{Difficultés rencontrées et solutions}
+
+\begin{table}[H]
+  \centering
+  \caption{Principales difficultés et solutions apportées}
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash\hsize=0.83\hsize}X>{\raggedright\arraybackslash\hsize=1.17\hsize}X}
+\toprule
+\textbf{Difficulté} & \textbf{Solution} \\
+\midrule
+Récompense aléatoire de \ensuremath{-}38 900, latence non bornée & Latence bornée à 1000 ms, récompense bornée à \ensuremath{\pm}50, 150 unités par pod \\
+DDPG 30 à 40 fois plus lent que DQN & Essais courts pour valider le code, puis un entraînement complet plus long \\
+DDPG bloqué à une borne & Action bornée, normalisation, bruit plus faible (DDPG ajusté) \\
+Résultats de DQN qui changent d'un entraînement à l'autre & Identifié comme une limite ; plusieurs graines prévues en perspective \\
+Fichiers Alibaba trop gros pour la mémoire & Lecture par morceaux avec Pandas et cache .npz \\
+Valeurs aberrantes dans les traces & Coupure aux 5\textsuperscript{e} et 95\textsuperscript{e} centiles avant la mise à l'échelle \\
+Statistiques de normalisation nécessaires pour évaluer les agents normalisés & Sauvegarde du .pkl à côté de chaque modèle et chargement figé à l'évaluation \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+\subsection{Limites}
+
+\begin{itemize}
+  \item \textbf{Une seule graine par agent} : les écarts de quelques points entre les meilleurs agents ne sont pas significatifs.
+  \item \textbf{Simulateur simple} : pas de file d'attente de requêtes, et un nouveau pod est disponible immédiatement, alors qu'en vrai il faut plusieurs secondes.
+  \item \textbf{Pas de temps grossier} : un pas correspond à environ 7 minutes de trace, bien plus que les 15 secondes du HPA réel.
+  \item \textbf{Mise à l'échelle par trace} : chaque trace est ramenée à [100, 900], ce qui enlève son échelle d'origine.
+  \item \textbf{Un seul service} : je ne modélise pas les dépendances entre microservices.
+\end{itemize}
+
+
+\subsection{Perspectives}
+
+\begin{itemize}
+  \item Entraîner chaque agent avec 3 à 5 graines et comparer les moyennes.
+  \item Tester DDPG en changeant un seul réglage à la fois, pour confirmer le rôle de la normalisation.
+  \item Ajouter un délai de démarrage des pods et une file d'attente dans le simulateur.
+  \item Comparer avec un autoscaler prédictif, par exemple un prévisionniste de charge suivi d'une règle.
+  \item Déployer l'agent comme contrôleur sur un vrai cluster (par exemple Minikube) et le comparer au HPA et à KEDA sur une application de test.
+\end{itemize}
+
+
+% ============================================================
+\clearpage
+\section*{Conclusion générale}
+\addcontentsline{toc}{section}{Conclusion générale}
+\markboth{Conclusion générale}{Conclusion générale}
+
+Pendant ce stage, j'ai étudié l'utilisation de l'apprentissage par renforcement pour l'autoscaling horizontal des pods Kubernetes. J'ai formulé le problème comme un MDP, construit un simulateur au format Gymnasium et entraîné sept agents, que j'ai comparés au HPA sur une charge synthétique et sur quatre sources de traces réelles.
+
+
+Les résultats montrent qu'un agent bien configuré peut faire mieux que le HPA : SAC, TD3 et DDPG ajusté font moins de violations du SLA que le HPA pour le même nombre de pods sur toutes les traces réelles. Ils montrent aussi que les détails comptent beaucoup. Le DDPG original, avec des entrées non normalisées, n'apprend rien d'utile, et DQN dépend fortement du poids de stabilité. Enfin, la comparaison avec un HPA mal réglé surestime le gain : une fois la cible du HPA réglée, l'avantage des agents passe à 10--17 \% sur les traces réelles et devient très faible sur une charge régulière.
+
+
+La suite logique serait de répéter les entraînements avec plusieurs graines, de rendre le simulateur plus réaliste, puis de tester l'agent sur un vrai cluster.
+
+
+
+% ============================================================
+\clearpage
+\section*{Bilan personnel}
+\addcontentsline{toc}{section}{Bilan personnel}
+\markboth{Bilan personnel}{Bilan personnel}
+
+Ce stage m'a permis de découvrir l'apprentissage par renforcement en partant de zéro. Au début, je ne connaissais pas le RL, et j'ai dû lire beaucoup avant d'écrire la première ligne de code. Faire une fiche de lecture et une spécification du MDP avant de coder m'a fait gagner du temps ensuite.
+
+
+Sur le plan technique, j'ai appris à construire un environnement Gymnasium, à utiliser Stable-Baselines3, à suivre un entraînement avec TensorBoard et à traiter de gros fichiers de traces avec Pandas. J'ai surtout appris à me méfier des résultats trop beaux ou trop mauvais : le bug de la récompense à \ensuremath{-}38 900, le DDPG bloqué et le HPA mal réglé m'ont chacun montré qu'il faut comprendre pourquoi un chiffre sort avant de le croire.
+
+
+J'ai aussi appris à travailler de façon itérative avec un encadrant, à présenter des résultats intermédiaires et à garder un journal de projet. Ce travail m'a donné envie de continuer sur les sujets qui mêlent apprentissage automatique et systèmes distribués.
+
+
+
+\clearpage
+\nocite{gymnasiumDocs,sb3Docs,alibabaClusterData}
+\printbibliography[heading=bibintoc,title={Références}]
+
+
+\appendix
+\titleformat{\section}[block]{\normalfont\huge\bfseries\color{sectionblue}}{Annexe \thesection :}{0.6em}{}[{\vspace{2pt}\titlerule[0.8pt]}]
+
+
+\clearpage
+\section{Hyperparamètres}
+
+\begin{table}[H]
+  \centering
+  \caption{Hyperparamètres des agents (valeurs par défaut de Stable-Baselines3 pour le reste)}
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash\hsize=0.51\hsize}X>{\raggedright\arraybackslash\hsize=0.51\hsize}X>{\raggedright\arraybackslash\hsize=2.48\hsize}X>{\raggedright\arraybackslash\hsize=0.51\hsize}X}
+\toprule
+\textbf{Agent} & \textbf{Action} & \textbf{Réglages} & \textbf{Pas d'entraînement} \\
+\midrule
+DQN & discrète \ensuremath{\Delta} & lr 10\textsuperscript{-3}, mémoire 50 000, réseau cible tous les 500 pas, \ensuremath{\varepsilon} décroît sur 30 \% de l'entraînement jusqu'à 0,05 & 10\textsuperscript{5} (synthétique)\newline 1,5 \ensuremath{\times} 10\textsuperscript{5} (réel) \\
+DDPG original & continue absolue & lr 10\textsuperscript{-3}, mémoire 50 000, \ensuremath{\tau} = 0,005, bruit gaussien \ensuremath{\sigma} = 1,0, pas de normalisation &  \\
+DDPG ajusté & continue \ensuremath{\Delta} & lr 3 \ensuremath{\times} 10\textsuperscript{-4}, mémoire 10\textsuperscript{5}, batch 128, début 5000 pas, \ensuremath{\tau} = 0,005, \ensuremath{\sigma} = 0,35, réseau [128, 128], VecNormalize & 10\textsuperscript{5} (synthétique)\newline 1,5 \ensuremath{\times} 10\textsuperscript{5} (réel) \\
+TD3 & continue \ensuremath{\Delta} & comme DDPG ajusté, retard de l'acteur 2, bruit de la cible 0,2 &  \\
+SAC & continue \ensuremath{\Delta} & comme DDPG ajusté, entropie réglée automatiquement &  \\
+PPO discret & discrète \ensuremath{\Delta} & lr 3 \ensuremath{\times} 10\textsuperscript{-4}, 1024 pas par mise à jour, batch 128, 10 époques, clip 0,2, GAE \ensuremath{\lambda} = 0,95, entropie 0,01, réseau [128, 128], VecNormalize &  \\
+PPO \ensuremath{\Delta} & continue \ensuremath{\Delta} & comme PPO discret &  \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Tous les agents utilisent un facteur d'actualisation \ensuremath{\gamma} = 0,99 et la graine 42.
+
+
+
+\clearpage
+\section{Commandes pour reproduire}
+
+Installation et entraînement :
+
+
+\begin{lstlisting}
+pip install -r requirements.txt
+python agents/train_dqn.py
+python agents/train_ddpg_tuned.py
+python agents/train_sac_realdata.py
+python agents/train_alibaba.py --help
+python agents/train_gwat.py --help
+\end{lstlisting}
+
+Évaluation :
+
+
+\begin{lstlisting}
+python evaluation/evaluate.py
+python evaluation/evaluate_realdata.py
+python evaluation/evaluate_alibaba.py
+python evaluation/evaluate_alibaba_microservices.py
+python evaluation/evaluate_gwat.py
+\end{lstlisting}
+
+Suivi des entraînements :
+
+
+\begin{lstlisting}
+tensorboard --logdir logs
+\end{lstlisting}
+
+\end{document}
